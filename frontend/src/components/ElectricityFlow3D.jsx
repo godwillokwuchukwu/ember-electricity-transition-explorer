@@ -114,23 +114,23 @@ export default function ElectricityFlow3D({ overview, onNavigate }) {
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#f0eee7");
+    scene.background = new THREE.Color("#08101c");
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
     camera.position.set(0, 3.8, 10.2);
     const currentLook = new THREE.Vector3(0, 0.2, 0);
 
-    // Subtle editorial studio lighting
-    scene.add(new THREE.AmbientLight(0xffffff, 0.78));
-    const keyLight = new THREE.DirectionalLight(0xfff7e6, 0.85);
-    keyLight.position.set(6, 10, 8);
+    // Dark cinematic energy-studio lighting
+    scene.add(new THREE.AmbientLight(0x8bb4e8, 0.52));
+    const keyLight = new THREE.DirectionalLight(0x67d3ff, 1.15);
+    keyLight.position.set(-6, 9, 8);
     scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight(0xd9eaec, 0.45);
-    fillLight.position.set(-8, 4, -4);
+    const fillLight = new THREE.DirectionalLight(0xf59e0b, 0.72);
+    fillLight.position.set(8, 3.5, -4);
     scene.add(fillLight);
 
-    // Subtle architectural grid floor
-    const grid = new THREE.GridHelper(22, 22, 0xc4bfb2, 0xdedad0);
+    // Subtle dark architectural grid floor
+    const grid = new THREE.GridHelper(22, 22, 0x1e334d, 0x111f32);
     grid.position.y = -1.6;
     scene.add(grid);
 
@@ -139,8 +139,10 @@ export default function ElectricityFlow3D({ overview, onNavigate }) {
       const geo = new THREE.BoxGeometry(w, h, d);
       const mat = new THREE.MeshStandardMaterial({
         color,
-        roughness: 0.35,
-        metalness: 0.12,
+        roughness: 0.3,
+        metalness: 0.32,
+        emissive: color,
+        emissiveIntensity: 0.12,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(x, y, z);
@@ -156,10 +158,10 @@ export default function ElectricityFlow3D({ overview, onNavigate }) {
     const fosShare = overview?.kpis?.fossil_share_pct ?? 57.9;
 
     const sources = [
-      { color: 0xd99b26, y: 1.5, z: -1.8, h: Math.max(0.55, solShare / 10) }, // Solar
-      { color: 0x3b9ab2, y: 0.8, z: -0.7, h: Math.max(0.55, wndShare / 10) }, // Wind
-      { color: 0x2b7a9b, y: 0.0, z: 0.3, h: Math.max(0.75, renShare / 28) }, // Hydro / Bio / Nuclear
-      { color: 0x3d444d, y: -0.8, z: 1.4, h: Math.max(0.95, fosShare / 35) }, // Fossil
+      { color: 0xf59e0b, y: 1.5, z: -1.8, h: Math.max(0.55, solShare / 10) }, // Solar
+      { color: 0x38bdf8, y: 0.8, z: -0.7, h: Math.max(0.55, wndShare / 10) }, // Wind
+      { color: 0x34d399, y: 0.0, z: 0.3, h: Math.max(0.75, renShare / 28) }, // Hydro / Bio / Nuclear
+      { color: 0x64748b, y: -0.8, z: 1.4, h: Math.max(0.95, fosShare / 35) }, // Fossil
     ];
 
     // Left: Generation source blocks
@@ -168,21 +170,23 @@ export default function ElectricityFlow3D({ overview, onNavigate }) {
     // Center: Grid + Storage hub
     const hubGeo = new THREE.CylinderGeometry(1.15, 1.3, 1.5, 24);
     const hubMat = new THREE.MeshStandardMaterial({
-      color: 0x1c5d63,
+      color: 0x0f293d,
       roughness: 0.25,
-      metalness: 0.25,
+      metalness: 0.52,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.16,
     });
     const hub = new THREE.Mesh(hubGeo, hubMat);
     hub.position.set(0, 0.05, 0);
     scene.add(hub);
     disposables.push(hubGeo, hubMat);
 
-    // Subtle storage battery ring around hub
+    // Glowing cyan storage battery ring around hub
     const ringGeo = new THREE.TorusGeometry(1.75, 0.08, 12, 48);
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: 0xd99b26,
-      roughness: 0.3,
-      metalness: 0.3,
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.88,
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = Math.PI / 2;
@@ -192,16 +196,16 @@ export default function ElectricityFlow3D({ overview, onNavigate }) {
 
     // Right: Demand, Net imports, Lifecycle Emissions
     const outputs = [
-      { color: 0x1a2129, y: 0.9, z: -1.1, h: 1.55 }, // Demand
-      { color: 0x64707d, y: 0.0, z: 0.3, h: 0.85 }, // Net imports
-      { color: 0xc77d4e, y: -0.7, z: 1.6, h: 1.15 }, // Emissions (MtCO2e)
+      { color: 0x22d3ee, y: 0.9, z: -1.1, h: 1.55 }, // Demand
+      { color: 0x94a3b8, y: 0.0, z: 0.3, h: 0.85 }, // Net imports
+      { color: 0xfb923c, y: -0.7, z: 1.6, h: 1.15 }, // Emissions (MtCO2e)
     ];
     outputs.forEach((o) => makeBlock(1.45, o.h, 0.95, o.color, 4.8, o.y * 0.55, o.z));
 
     // Flow curves + animated energy particles
     const curves = [];
     const particles = [];
-    const sphereGeo = new THREE.SphereGeometry(0.11, 12, 12);
+    const sphereGeo = new THREE.SphereGeometry(0.115, 12, 12);
     disposables.push(sphereGeo);
 
     const addFlow = (p0, p1, colorHex, count = 3, speed = 0.22) => {
@@ -215,7 +219,7 @@ export default function ElectricityFlow3D({ overview, onNavigate }) {
       const tubeMat = new THREE.MeshBasicMaterial({
         color: colorHex,
         transparent: true,
-        opacity: 0.48,
+        opacity: 0.65,
       });
       scene.add(new THREE.Mesh(tubeGeo, tubeMat));
       disposables.push(tubeGeo, tubeMat);

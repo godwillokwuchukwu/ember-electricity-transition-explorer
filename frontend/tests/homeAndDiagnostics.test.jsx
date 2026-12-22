@@ -13,6 +13,7 @@ vi.mock("../src/api/client", () => ({
 import * as api from "../src/api/client";
 import ChartExplainer from "../src/components/ChartExplainer";
 import ElectricityFlow3D from "../src/components/ElectricityFlow3D";
+import HeroTurbine3D from "../src/components/HeroTurbine3D";
 import DataQualityView from "../src/views/DataQualityView";
 import HomeView from "../src/views/HomeView";
 
@@ -52,30 +53,57 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
     expect(onNavigate).toHaveBeenCalledWith("geography");
   });
 
-  it("HomeView renders hero artwork, live World stats, and Ember pillars", async () => {
+  it("HeroTurbine3D falls back gracefully without WebGL", () => {
+    render(<HeroTurbine3D paused={false} />);
+    expect(
+      screen.getByRole("img", { name: /rotating wind turbine with glowing cyan hub ring/i })
+    ).toBeInTheDocument();
+  });
+
+  it("HomeView renders dark cinematic hero, rotating turbine layer, HUD slides, and Ember pillars", async () => {
+    const user = userEvent.setup();
     api.fetchOverview.mockResolvedValue({
       kpis: {
         total_generation_twh: 31984.5,
+        total_generation_yoy_twh: 863.8,
         renewables_share_pct: 33.7,
         coal_share_pct: 33.1,
         solar_share_pct: 9.0,
         wind_share_pct: 8.5,
         clean_share_pct: 42.1,
+        clean_share_yoy_pp: 1.5,
         fossil_share_pct: 57.9,
         emissions_intensity_gco2e_per_kwh: 459,
       },
+      trend: [
+        { year: 2000, total_generation_twh: 15000 },
+        { year: 2015, total_generation_twh: 24000 },
+        { year: 2025, total_generation_twh: 31984.5 },
+      ],
       fixed_panel_summary: { country_count: 95 },
     });
 
     const onNavigate = vi.fn();
     render(<HomeView onNavigate={onNavigate} />);
+    expect(screen.getByText(/Global Electricity\./i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: /Moody twilight mountain horizon/i })
+    ).toHaveAttribute("src", "/images/ember-hero-horizon.jpg");
     expect(screen.getByRole("img", { name: /editorial illustration/i })).toHaveAttribute(
       "src",
       "/images/ember-transition-hero.jpg"
     );
-    await waitFor(() => expect(screen.getByText(/31,985 TWh/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText(/31,985 TWh/i).length).toBeGreaterThanOrEqual(1));
     expect(screen.getByText(/About Ember & how they operate/i)).toBeInTheDocument();
     expect(screen.getByText(/Grids, Batteries & Clean Flexibility/i)).toBeInTheDocument();
+
+    // Verify HUD slide switcher updates telemetry readout
+    expect(screen.getByText(/Clean Share · World 2025\*/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Slide 02/i }));
+    expect(screen.getByText(/Wind & Solar Combined/i)).toBeInTheDocument();
+    expect(screen.getByText("17.5%")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Slide 03/i }));
+    expect(screen.getByText("459 g")).toBeInTheDocument();
   });
 
   it("DataQualityView opens clickable full diagnosis panel for an issue", async () => {
