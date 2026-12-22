@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 vi.mock("../src/api/client", () => ({
   fetchOverview: vi.fn(),
+  fetchCapacity: vi.fn(),
   fetchDataQuality: vi.fn(),
   fetchIssueDetail: vi.fn(),
   getExtractDownloadUrl: vi.fn(() => "/api/data-quality/extract?area_scope=countries&year=2024"),
@@ -20,6 +21,18 @@ import HomeView from "../src/views/HomeView";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.fetchCapacity.mockResolvedValue({
+    snapshot_by_fuel: [
+      { source: "Solar", generation_twh: 2874.746, capacity_gw: 2391.47 },
+      { source: "Wind", generation_twh: 2702.786, capacity_gw: 1291.23 },
+    ],
+  });
+  api.fetchDataQuality.mockResolvedValue({
+    validation: {
+      coverage: { row_count: 104169, area_count: 224 },
+      issues_register: Array.from({ length: 20 }, (_, i) => ({ number: i + 1 })),
+    },
+  });
 });
 
 describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => {
@@ -61,7 +74,8 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
     ).toBeInTheDocument();
   });
 
-  it("HomeView renders clean full-viewport hero without extra button strips and shows developer credit", async () => {
+  it("HomeView renders clean full-viewport hero with 4 live bento cards and developer credit", async () => {
+    const user = userEvent.setup();
     api.fetchOverview.mockResolvedValue({
       kpis: {
         total_generation_twh: 31984.5,
@@ -83,7 +97,8 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
       fixed_panel_summary: { country_count: 95 },
     });
 
-    render(<HomeView />);
+    const onNavigate = vi.fn();
+    render(<HomeView onNavigate={onNavigate} />);
     expect(screen.getByText(/Global Electricity\./i)).toBeInTheDocument();
     expect(
       screen.getByRole("img", { name: /Moody twilight mountain horizon/i })
@@ -96,15 +111,33 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
       /^About Ember$/i,
       /20-Problem Diagnosis/i,
       /Ask 20 Questions/i,
-      /104,169 Verified Rows/i,
-      /20 Diagnostic Checks/i,
-      /20 Transition Questions/i,
-      /Forecast Lab/i,
+      /^104,169 Verified Rows$/i,
+      /^20 Diagnostic Checks$/i,
+      /^20 Transition Questions$/i,
+      /^Forecast Lab$/i,
       /Pause 3D/i,
       /Slide 02/i,
     ]) {
       expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
     }
+
+    // 4 Pinterest-style live bento cards with real Ember API data
+    await waitFor(() => expect(screen.getByText(/2,875 TWh/i)).toBeInTheDocument());
+    expect(screen.getByText(/2,391 GW/i)).toBeInTheDocument();
+    expect(screen.getByText(/2,703 TWh/i)).toBeInTheDocument();
+    expect(screen.getByText(/1,291 GW/i)).toBeInTheDocument();
+    expect(screen.getByText("224")).toBeInTheDocument();
+    expect(screen.getByText("104,169")).toBeInTheDocument();
+
+    // Clicking each bento card navigates to the right module
+    await user.click(screen.getByRole("button", { name: /Overview.*31,985 TWh/i }));
+    expect(onNavigate).toHaveBeenCalledWith("overview");
+    await user.click(screen.getByRole("button", { name: /Solar.*2,875 TWh/i }));
+    expect(onNavigate).toHaveBeenCalledWith("mix");
+    await user.click(screen.getByRole("button", { name: /Wind.*2,703 TWh/i }));
+    expect(onNavigate).toHaveBeenCalledWith("capacity");
+    await user.click(screen.getByRole("button", { name: /Report.*104,169/i }));
+    expect(onNavigate).toHaveBeenCalledWith("quality");
 
     // Attribution bar displayed cleanly at bottom
     expect(screen.getByText(/Godwill Okwuchukwu Tochukwu/i)).toBeInTheDocument();
