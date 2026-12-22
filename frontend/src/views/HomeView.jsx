@@ -262,7 +262,7 @@ export default function HomeView() {
 
             <p className="hero-cinematic-lead">
               An independent analytics explorer built on Ember&apos;s Yearly Electricity Data
-              (1985–2025, 104,169 rows, 224 geographies) — pairing transparent charts with{" "}
+              (1985–2025, 104,169 rows, 224 geographies), pairing transparent charts with{" "}
               <strong>20 diagnostic checks</strong> and{" "}
               <strong>20 interactive transition questions</strong>.
             </p>
