@@ -121,6 +121,9 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
       expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
     }
 
+    // Removed World Generation Trend sparkline card
+    expect(screen.queryByText(/World Generation Trend/i)).not.toBeInTheDocument();
+
     // 4 Pinterest-style live bento cards with real Ember API data
     await waitFor(() => expect(screen.getByText(/2,875 TWh/i)).toBeInTheDocument());
     expect(screen.getByText(/2,391 GW/i)).toBeInTheDocument();
