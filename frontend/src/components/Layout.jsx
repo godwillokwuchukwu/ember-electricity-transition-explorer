@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 
 export const NAV_ITEMS = [
+  { id: "home", label: "Home", phase: null },
   { id: "overview", label: "Overview", phase: null },
   { id: "mix", label: "Electricity Mix", phase: null },
   { id: "geography", label: "Geography", phase: null },

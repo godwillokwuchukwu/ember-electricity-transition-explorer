@@ -20,6 +20,9 @@ export default defineConfig({
           if (id.includes("plotly.js-geo-dist-min") || id.includes("react-plotly.js")) {
             return "plotly-geo";
           }
+          if (id.includes("node_modules/three")) {
+            return "three-3d";
+          }
           if (id.includes("recharts")) {
             return "recharts";
           }

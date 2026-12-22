@@ -10,13 +10,15 @@ Built to make honest energy-data analysis easy and wrong conclusions hard: every
 
 ## What It Helps Answer
 
+- **Home (Landing Page):** Original editorial energy-transition artwork (`/images/ember-transition-hero.jpg`), live World 2025 snapshot strip, Ember's mission & focus pillars (`ember-energy.org` / `@ember_energy`), and a lazy-loaded interactive **Three.js 3D Electricity & Open-Data Flow** diagram.
 - **Overview:** Headline generation, clean/renewables/fossil shares, lifecycle emissions, and intensity — each read directly from its documented Ember source row, with factual annotations and fixed-panel country checks.
 - **Electricity Mix Explorer:** Mutually exclusive 9-fuel mix or Fossil + Clean subtotal split (TWh or %). Overlapping sources and `Net imports` are blocked from stacking.
 - **Geography Comparison:** Ranked countries/economies kept strictly separate from overlapping regions/groups, with static current-membership labels, default exclusion of tiny systems (`< 1 TWh`) on share metrics, a lazy-loaded ISO-3 Plotly choropleth map, and multi-area comparisons flagging differing last observation years.
 - **Emissions Explorer:** Modelled lifecycle emissions, share, and intensity alongside generation, with explicit caveats (bioenergy underestimate, 2017 gas factors, CHP asymmetry, non-causality).
 - **Capacity:** Installed capacity (GW) beside generation (TWh) and a single-fuel **rough annual utilisation proxy** (`gen / (cap × 8.76)` when `cap >= 0.1` GW) flagging `>100%` ratios and `0 GW` generation anomalies.
 - **Forecast Lab:** Annual univariate exploratory trend projections (`total_generation`, `total_emissions`, single fuels) with chronological rolling-origin backtesting, Naive/Drift baselines, Theta/AutoETS/AutoARIMA candidates, 10% MAE selection gate, series-break trimming, provisional `2025` holdout, and physical-range clipping.
-- **Data Quality & Methodology:** File provenance, year × source coverage heatmap, accounting & YoY reconciliation checks, filterable 20-item Issues Register, source-role table, KPI mapping, null-rate bars, documented single-year CSV extract download, and AI-use disclosure.
+- **Data Quality & Methodology:** File provenance, year × source coverage heatmap, accounting & YoY reconciliation checks, **clickable 20-Problem Diagnostic Lab** (`GET /api/data-quality/issues/{1..20}`) where each issue opens a full explanation, solution, tailored diagnostic chart + analyst storytelling, and evidence table, plus source-role table, KPI mapping, null-rate bars, documented single-year CSV extract download, and AI-use disclosure.
+- **Analyst Storytelling (`ChartExplainer`):** Every chart across the explorer includes a 4-part analyst block explaining what it measures, the problem/question it solves, what the current data shows, and how to read it safely.
 - **Ask the Data:** Deterministic guided analyst panel powered by 6 whitelisted Python functions (no LLM, no paid API) with exact calculation formulas, rows used, and honest refusals for out-of-scope questions.
 
 ---
@@ -45,10 +47,10 @@ Screenshots are intentionally not committed to keep the repo lightweight and rep
 ├── frontend/
 │   ├── src/
 │   │   ├── api/            # Centralized fetch client with shape checks + display-only formatters
-│   │   ├── components/     # Accessible layout, banners, KPI cards, tables, heatmap, lazy Plotly map
+│   │   ├── components/     # Accessible layout, banners, KPI cards, tables, ChartExplainer, 3D flow (`three-3d`), lazy Plotly map
 │   │   ├── hooks/          # AbortController-safe useApiQuery hook
 │   │   ├── styles/         # CSS variables design system & responsive breakpoints
-│   │   └── views/          # All 8 explorer views
+│   │   └── views/          # Home landing page + all 8 explorer views
 │   ├── tests/              # Vitest + Testing Library (states, a11y, views, Forecast Lab, Ask)
 │   ├── vercel.json
 │   └── vite.config.js
@@ -147,7 +149,7 @@ Key units: `TWh` (generation, trade, demand), `%` (shares), `percentage points` 
 
 ## Issues Register & Forecast Limitations
 
-- **20-item Issues Register:** Documented in full in [docs/ISSUES_REGISTER.md](docs/ISSUES_REGISTER.md) and computed dynamically on every CSV load. Anomalies are questions to investigate, not proof of an Ember error.
+- **20-item Interactive Issues Register:** Documented in [docs/ISSUES_REGISTER.md](docs/ISSUES_REGISTER.md), computed dynamically on every CSV load, and explorable interactively via `GET /api/data-quality/issues/{1..20}` (clicking any issue opens its explanation, solution, diagnostic chart, and evidence table). Anomalies are questions to investigate, not proof of an Ember error.
 - **Forecasting limitations:** Univariate annual trend checks only. Policy, weather, fuel prices, investment, demand drivers, and provisional `2025` estimates are **not modelled**. On the verified snapshot, both World (`2000–2024`, Drift MAE `364.21` TWh) and Germany (`1990–2024` post-break, Naive MAE `28.40` TWh) honestly return **`insufficient_evidence`** rather than displaying overconfident projections.
 
 ---

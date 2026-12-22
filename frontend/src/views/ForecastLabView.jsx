@@ -16,6 +16,7 @@ import { postForecast } from "../api/client";
 import { formatNumber, formatPct, formatSigned, FUEL_ORDER } from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
 import AreaSelect from "../components/AreaSelect";
+import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
 import { ErrorState, LoadingState } from "../components/StateBlocks";
 import { useApiQuery } from "../hooks/useApiQuery";
@@ -324,6 +325,16 @@ export default function ForecastLabView({ filters }) {
             <p style={{ fontSize: "0.88rem", color: "var(--text-secondary)", marginTop: "12px" }}>
               {data.explanation}
             </p>
+            <ChartExplainer
+              measures={`Historical ${data.source_row} (${data.metric_unit}) in ${data.area} evaluated with rolling-origin backtesting across ${data.origins_evaluated} chronological splits.`}
+              solves="Tests objectively whether statistical models (Theta, AutoETS, AutoARIMA) outperform simple Naive/Drift baselines out-of-sample before showing a projection."
+              shows={
+                data.status === "forecast_ready"
+                  ? `Selected ${data.selected_model} (${data.engine_used}) with 80%/95% prediction intervals (${data.interval_method}).`
+                  : `Returned 'insufficient_evidence' because no candidate beat ${data.best_baseline_model} by ≥${formatNumber(data.selection_margin_pct, 0)}% MAE.`
+              }
+              watchOuts="Exploratory trend projection only. Policy, weather, fuel prices, investment, demand drivers, and provisional 2025 estimates are not modelled."
+            />
           </div>
 
           <div className="card stack-gap">

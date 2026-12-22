@@ -15,6 +15,7 @@ import { fetchCapacity } from "../api/client";
 import { formatNumber, formatPct, FUEL_ORDER } from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
 import AreaSelect from "../components/AreaSelect";
+import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateBlocks";
 import { useApiQuery } from "../hooks/useApiQuery";
@@ -201,6 +202,12 @@ export default function CapacityView({ filters }) {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
+              <ChartExplainer
+                measures={`Installed capacity (GW, left axis) beside annual generation (TWh, right axis) for each single fuel in ${data.area} (${data.selected_year}).`}
+                solves="Reveals fuels where reported generation looks disproportionately high or low relative to installed plant capacity."
+                shows={`${data.anomaly_counts.impossible_cf_rows} impossible-CF rows and ${data.anomaly_counts.gen_with_zero_cap_rows} zero-capacity-with-generation rows exist in the selected window.`}
+                watchOuts="Coal/gas report gross capacity while others report net; solar mixes AC and DC ratings. Do not treat GW/TWh ratios as verified capacity factors."
+              />
             </div>
 
             <div className="card">
@@ -245,6 +252,12 @@ export default function CapacityView({ filters }) {
                   </LineChart>
                 </ResponsiveContainer>
               </div>
+              <ChartExplainer
+                measures={`Historical installed capacity (GW) vs generation (TWh) for ${focusFuel} in ${data.area} (${startYear}–${endYear}).`}
+                solves="Detects registry mismatches such as Japan Bioenergy where capacity drops sharply while generation surges."
+                shows={`Plots ${focusSeries.length} annual observations for ${focusFuel}.`}
+                watchOuts="Gaps mean missing capacity cells (never filled with 0). Check the snapshot table below for >100% proxy or 0 GW warnings."
+              />
             </div>
           </div>
 

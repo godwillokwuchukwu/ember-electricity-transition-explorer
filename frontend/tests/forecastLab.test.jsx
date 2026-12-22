@@ -80,7 +80,7 @@ describe("ForecastLabView", () => {
     render(<ForecastLabView filters={FILTERS} />);
     await waitFor(() => expect(screen.getByText(/Selected model: AutoETS/i)).toBeInTheDocument());
     expect(screen.getAllByText(/Exploratory trend projection/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/not modelled/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/not modelled/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/2025 held out/i)).toBeInTheDocument();
     expect(screen.getByText(/Projected values/i)).toBeInTheDocument();
   });

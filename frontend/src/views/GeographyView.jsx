@@ -12,6 +12,7 @@ import {
 import { fetchRankings, fetchTimeseries } from "../api/client";
 import { COMPARISON_PALETTE, formatNumber } from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
+import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateBlocks";
 import { useApiQuery } from "../hooks/useApiQuery";
@@ -421,6 +422,12 @@ export default function GeographyView({ filters }) {
                   />
                 </Suspense>
               )}
+              <ChartExplainer
+                measures={`Country-level ${source} mapped by ISO-3 code using ${metricLabel} in ${year}.`}
+                solves="Reveals geographic concentration and regional leaders across up to 209 countries/economies without mixing in overlapping region rows."
+                shows={`Maps ${mapQuery.data?.items?.filter((i) => i.iso3_code && i.value !== null).length ?? 0} countries with valid ISO-3 codes and reported values.`}
+                watchOuts="Missing grey countries mean no reported row (not zero). Static EU/G20/OECD/ASEAN filters reflect current membership across all years."
+              />
             </div>
           ) : null}
 
@@ -585,6 +592,12 @@ export default function GeographyView({ filters }) {
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
+                  <ChartExplainer
+                    measures={`Side-by-side trend of ${source} (${compareMetric}) across ${selectedAreas.join(", ")}.`}
+                    solves="Lets analysts benchmark trajectories directly while surfacing differing final reporting years."
+                    shows={`Tracks ${compareQuery.data.points.length} calendar years across ${compareQuery.data.areas.length} selected ${areaScope}.`}
+                    watchOuts="Check the banner above if selected areas end in different years (e.g., Ukraine 2022 vs others 2024/2025). Never mix countries and regions."
+                  />
                   <AccessibleDataTable
                     caption={`Multi-area comparison (${source}, ${compareMetric})`}
                     rows={[...compareQuery.data.points].reverse()}

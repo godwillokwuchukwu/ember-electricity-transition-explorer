@@ -1,0 +1,184 @@
+import React from "react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+
+vi.mock("../src/api/client", () => ({
+  fetchOverview: vi.fn(),
+  fetchDataQuality: vi.fn(),
+  fetchIssueDetail: vi.fn(),
+  getExtractDownloadUrl: vi.fn(() => "/api/data-quality/extract?area_scope=countries&year=2024"),
+}));
+
+import * as api from "../src/api/client";
+import ChartExplainer from "../src/components/ChartExplainer";
+import ElectricityFlow3D from "../src/components/ElectricityFlow3D";
+import DataQualityView from "../src/views/DataQualityView";
+import HomeView from "../src/views/HomeView";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => {
+  it("ChartExplainer renders all four analyst storytelling blocks", () => {
+    render(
+      <ChartExplainer
+        measures="Measures TWh."
+        solves="Prevents double counting."
+        shows="Solar grew."
+        watchOuts="2025 is provisional."
+      />
+    );
+    expect(screen.getByText(/What this chart measures/i)).toBeInTheDocument();
+    expect(screen.getByText(/Problem \/ question solved/i)).toBeInTheDocument();
+    expect(screen.getByText(/What the current data shows/i)).toBeInTheDocument();
+    expect(screen.getByText(/How to read it safely/i)).toBeInTheDocument();
+    expect(screen.getByText("Prevents double counting.")).toBeInTheDocument();
+  });
+
+  it("ElectricityFlow3D falls back gracefully without WebGL and switches stages", async () => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    render(
+      <ElectricityFlow3D
+        overview={{ kpis: { total_generation_twh: 31984.5, renewables_share_pct: 33.7 } }}
+        onNavigate={onNavigate}
+      />
+    );
+    await user.click(screen.getByRole("tab", { name: /3\. Trade & Demand/i }));
+    expect(screen.getByText(/Demand equals Total generation \+ Net imports/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Open Geography/i }));
+    expect(onNavigate).toHaveBeenCalledWith("geography");
+  });
+
+  it("HomeView renders hero artwork, live World stats, and Ember pillars", async () => {
+    api.fetchOverview.mockResolvedValue({
+      kpis: {
+        total_generation_twh: 31984.5,
+        renewables_share_pct: 33.7,
+        coal_share_pct: 33.1,
+        solar_share_pct: 9.0,
+        wind_share_pct: 8.5,
+        clean_share_pct: 42.1,
+        fossil_share_pct: 57.9,
+        emissions_intensity_gco2e_per_kwh: 459,
+      },
+      fixed_panel_summary: { country_count: 95 },
+    });
+
+    const onNavigate = vi.fn();
+    render(<HomeView onNavigate={onNavigate} />);
+    expect(screen.getByRole("img", { name: /editorial illustration/i })).toHaveAttribute(
+      "src",
+      "/images/ember-transition-hero.jpg"
+    );
+    await waitFor(() => expect(screen.getByText(/31,985 TWh/i)).toBeInTheDocument());
+    expect(screen.getByText(/About Ember & how they operate/i)).toBeInTheDocument();
+    expect(screen.getByText(/Grids, Batteries & Clean Flexibility/i)).toBeInTheDocument();
+  });
+
+  it("DataQualityView opens clickable full diagnosis panel for an issue", async () => {
+    const user = userEvent.setup();
+    api.fetchDataQuality.mockResolvedValue({
+      validation: {
+        provenance: {
+          file_name: "release_generation_yearly_global.csv",
+          size_bytes: 15570520,
+          sha256: "e8410351",
+          download_date: "2026-12-21",
+          loaded_at_utc: "2026-12-22T00:00:00+00:00",
+        },
+        dataset_url: "https://ember-energy.org/data/yearly-electricity-data/",
+        methodology_url: "https://files.ember-energy.org/public-downloads/ember_electricity_data_methodology.pdf",
+        license: "CC BY 4.0",
+        disclaimer: "Questions to investigate.",
+        all_reconciliations_passed: true,
+        coverage: {
+          row_count: 104169,
+          column_count: 24,
+          area_count: 224,
+          country_count: 209,
+          region_count: 15,
+          source_count: 17,
+          year_min: 1985,
+          year_max: 2025,
+          duplicate_key_row_count: 0,
+          capacity_fp_noise_count: 5345,
+          sources_per_year: { "2024": { Coal: 200 } },
+          null_rates_by_column: { capacity_gw: 27.1 },
+        },
+        reconciliation_checks: [],
+        non_negativity_checks: [],
+        yoy_reconciliation: { comparable_count: 100396, mismatch_count: 0, max_abs_diff: 0, passed: true },
+        issues_register: [
+          {
+            number: 1,
+            issue_id: "latest_year_coverage",
+            issue_type: "Limitation",
+            severity: "high",
+            title: "Incomplete 2025 coverage",
+            description: "Only 95 countries.",
+            row_count: 1811,
+          },
+          {
+            number: 7,
+            issue_id: "capacity_falling_generation_rising",
+            issue_type: "Anomaly",
+            severity: "medium",
+            title: "Japan Bioenergy divergence",
+            description: "Capacity fell while generation rose.",
+            row_count: 23,
+          },
+        ],
+      },
+      source_dimension: [{ source: "Coal", row_type: "fuel", expected_is_aggregated: false }],
+      kpi_row_mapping: [{ kpi: "Total generation", source_row: "Total generation", unit: "TWh" }],
+      extract_transformations: ["Rounded capacity_gw."],
+      coverage: { area_scope: "countries", area_count: 224, country_count: 209, year_min: 1985, year_max: 2025 },
+      units: {},
+    });
+
+    api.fetchIssueDetail.mockImplementation(async (num) => ({
+      issue: {
+        number: num,
+        issue_id: num === 7 ? "capacity_falling_generation_rising" : "latest_year_coverage",
+        issue_type: num === 7 ? "Anomaly" : "Limitation",
+        severity: "high",
+        title: num === 7 ? "Japan Bioenergy divergence" : "Incomplete 2025 coverage",
+      },
+      what_happens: num === 7 ? "Japan Bioenergy cap fell to 0.17 GW." : "95 countries in 2025.",
+      why_it_matters: "Affects interpretation.",
+      solution_implemented: "Flagged cleanly in Capacity view.",
+      methodology_context: "Ember methodology context.",
+      chart: {
+        title: `Diagnostic chart #${num}`,
+        subtitle: "Evidence",
+        chart_type: "bar",
+        x_key: "label",
+        unit: "TWh",
+        series: [{ key: "v", label: "Value", color: "#1c5d63" }],
+        data: [{ label: "A", v: 10 }],
+        story: {
+          measures: "Diagnostic metric.",
+          solves: "Explains the anomaly.",
+          shows: "Clear gap.",
+          watch_outs: "Check source scope.",
+        },
+      },
+      table_caption: `Evidence #${num}`,
+      table_columns: [{ key: "area", label: "Area" }],
+      table_rows: [{ area: num === 7 ? "Japan" : "Iraq" }],
+      coverage: { area_scope: "single_area", area_count: 1 },
+      units: {},
+    }));
+
+    render(<DataQualityView />);
+    await waitFor(() => expect(screen.getByText(/95 countries in 2025\./i)).toBeInTheDocument());
+    await user.click(screen.getByText("Japan Bioenergy divergence"));
+    await waitFor(() =>
+      expect(screen.getByText(/Japan Bioenergy cap fell to 0\.17 GW\./i)).toBeInTheDocument()
+    );
+    expect(screen.getByText("Japan")).toBeInTheDocument();
+  });
+});

@@ -9,6 +9,28 @@ vi.mock("../src/api/client", () => ({
   fetchRankings: vi.fn(),
   fetchCapacity: vi.fn(),
   fetchDataQuality: vi.fn(),
+  fetchIssueDetail: vi.fn().mockResolvedValue({
+    issue: { number: 1, issue_id: "i1", issue_type: "Limitation", severity: "high", title: "Mock" },
+    what_happens: "Mock",
+    why_it_matters: "Mock",
+    solution_implemented: "Mock",
+    methodology_context: "Mock",
+    chart: {
+      title: "Mock",
+      subtitle: "Mock",
+      chart_type: "bar",
+      x_key: "x",
+      unit: "TWh",
+      series: [],
+      data: [],
+      story: { measures: "m", solves: "s", shows: "sh", watch_outs: "w" },
+    },
+    table_caption: "Mock",
+    table_columns: [],
+    table_rows: [],
+    coverage: { area_scope: "single_area", area_count: 1 },
+    units: {},
+  }),
   getExtractDownloadUrl: vi.fn(() => "/api/data-quality/extract?area_scope=countries&year=2024"),
 }));
 
@@ -107,7 +129,7 @@ describe("Core views", () => {
     await waitFor(() =>
       expect(screen.getAllByText(/31,984\.5/).length).toBeGreaterThanOrEqual(1)
     );
-    expect(screen.getByText(/Clean = Renewables \+ Nuclear/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Clean = Renewables \+ Nuclear/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/2025 is provisional and incomplete/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/95 shared countries/i)).toBeInTheDocument();
   });
@@ -251,7 +273,9 @@ describe("Core views", () => {
     });
 
     render(<CapacityView filters={FILTERS} />);
-    await waitFor(() => expect(screen.getByText(/>100% proxy/i)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getAllByText(/>100% proxy/i).length).toBeGreaterThanOrEqual(1)
+    );
     expect(
       screen.getAllByText(/rough annual utilisation proxy/i).length
     ).toBeGreaterThanOrEqual(1);

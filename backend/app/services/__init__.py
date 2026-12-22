@@ -3,6 +3,7 @@
 from .ask_service import answer_question, get_ask_presets
 from .capacity_service import get_capacity
 from .errors import ApiValidationError
+from .issue_diagnostics_service import get_issue_detail
 from .metadata_service import get_filters, get_health, get_metadata
 from .overview_service import get_overview
 from .quality_service import build_documented_extract_csv, get_data_quality
@@ -18,6 +19,7 @@ __all__ = [
     "get_data_quality",
     "get_filters",
     "get_health",
+    "get_issue_detail",
     "get_metadata",
     "get_overview",
     "get_rankings",

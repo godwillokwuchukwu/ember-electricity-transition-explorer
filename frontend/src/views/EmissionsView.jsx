@@ -15,6 +15,7 @@ import { fetchTimeseries } from "../api/client";
 import { formatNumber, FUEL_ORDER, SOURCE_COLORS } from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
 import AreaSelect from "../components/AreaSelect";
+import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateBlocks";
 import { useApiQuery } from "../hooks/useApiQuery";
@@ -167,6 +168,12 @@ export default function EmissionsView({ filters }) {
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
+                <ChartExplainer
+                  measures={`Modelled lifecycle power-sector emissions (MtCO2e) and Total generation (TWh) for ${area}.`}
+                  solves="Tests descriptively whether electricity growth and emissions are moving together or flattening apart (decoupling check)."
+                  shows={`Covers ${data.points.length} years from ${startYear} to ${endYear} on the Total generation row.`}
+                  watchOuts="Co-movement on dual axes does not prove causation. Gas factors are fixed to 2017 (methane 100-yr GWP 21) and CHP is treated asymmetrically vs coal."
+                />
               </div>
 
               <div className="card">
@@ -195,6 +202,12 @@ export default function EmissionsView({ filters }) {
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
+                <ChartExplainer
+                  measures={`Annual emissions intensity (gCO2e/kWh = emissions / generation × 1000) for ${area}.`}
+                  solves="Shows how much modelled greenhouse gas is emitted per unit of electricity generated regardless of system size."
+                  shows={`Tracks intensity trajectory across ${data.points.length} years (${startYear}–${endYear}).`}
+                  watchOuts="Group intensity is always sum(emissions) / sum(generation) × 1000 — never averaged across countries. Blank when generation is zero."
+                />
               </div>
             </div>
           ) : (
@@ -228,6 +241,12 @@ export default function EmissionsView({ filters }) {
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
+              <ChartExplainer
+                measures={`Lifecycle emissions (MtCO2e) broken down across all 9 mutually exclusive fuels in ${area}.`}
+                solves="Pinpoints which fuels contribute the largest share of modelled power-sector greenhouse gases."
+                shows={`Stacks ${data.sources.length} non-overlapping fuels across ${startYear}–${endYear}.`}
+                watchOuts="Wind and solar show non-zero lifecycle emissions; Ember notes its bioenergy emission factor is likely a significant underestimate."
+              />
             </div>
           )}
 

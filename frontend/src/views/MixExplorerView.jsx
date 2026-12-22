@@ -17,6 +17,7 @@ import { fetchTimeseries } from "../api/client";
 import { formatNumber, FUEL_ORDER, SOURCE_COLORS } from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
 import AreaSelect from "../components/AreaSelect";
+import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateBlocks";
 import { useApiQuery } from "../hooks/useApiQuery";
@@ -299,6 +300,17 @@ export default function MixExplorerView({ filters }) {
                 )}
               </ResponsiveContainer>
             </div>
+
+            <ChartExplainer
+              measures={`${area}'s annual electricity mix in ${unitLabel} under the selected hierarchy (${data.level_label}).`}
+              solves="Prevents double-counting by separating mutually exclusive fuels (9 fuels = Total generation) from overlapping subtotals and trade rows."
+              shows={
+                canStack
+                  ? `Displays ${data.sources.length} non-overlapping series safe to stack across ${startYear}–${endYear}.`
+                  : `Displays ${data.sources.length} custom series in unstacked line mode because selected labels overlap or include trade/demand.`
+              }
+              watchOuts="Never sum Net imports or subtotals alongside fuels. Use Share (%) alongside TWh because a falling share can still hide rising absolute TWh."
+            />
 
             <AccessibleDataTable
               caption={`${area} electricity mix table (${unitLabel})`}

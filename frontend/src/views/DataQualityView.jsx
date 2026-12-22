@@ -1,6 +1,21 @@
 import React, { useMemo, useState } from "react";
-import { fetchDataQuality, getExtractDownloadUrl } from "../api/client";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { fetchDataQuality, fetchIssueDetail, getExtractDownloadUrl } from "../api/client";
 import { formatBytes, formatNumber } from "../api/formatters";
+import AccessibleDataTable from "../components/AccessibleDataTable";
+import ChartExplainer from "../components/ChartExplainer";
 import CoverageHeatmap from "../components/CoverageHeatmap";
 import { ErrorState, LoadingState } from "../components/StateBlocks";
 import { useApiQuery } from "../hooks/useApiQuery";
@@ -12,11 +27,211 @@ const ISSUE_TYPE_BADGE = {
   "Anomaly (product idea)": "badge-muted",
 };
 
+function IssueDiagnosticPanel({ issueNumber, onSelectIssue, onClose }) {
+  const detailQuery = useApiQuery(
+    (signal) => fetchIssueDetail(issueNumber, signal),
+    [issueNumber],
+    issueNumber !== null
+  );
+
+  if (issueNumber === null) return null;
+
+  const d = detailQuery.data;
+  const chart = d?.chart;
+
+  return (
+    <div
+      className="issue-diag-panel"
+      role="region"
+      aria-label={`Full diagnosis for issue number ${issueNumber}`}
+    >
+      <div className="chart-header">
+        <div>
+          <h4 className="card-title" style={{ marginBottom: "2px" }}>
+            {d ? `Issue #${d.issue.number}: ${d.issue.title}` : `Loading Issue #${issueNumber}…`}
+          </h4>
+          {d ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "4px" }}>
+              <span className={`badge ${ISSUE_TYPE_BADGE[d.issue.issue_type] || "badge-muted"}`}>
+                {d.issue.issue_type}
+              </span>
+              <span className="badge badge-muted">{d.issue.severity}</span>
+              <code>{d.issue.issue_id}</code>
+            </div>
+          ) : null}
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+          <button
+            type="button"
+            className="btn"
+            disabled={issueNumber <= 1}
+            onClick={() => onSelectIssue(issueNumber - 1)}
+          >
+            ← Prev
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={issueNumber >= 20}
+            onClick={() => onSelectIssue(issueNumber + 1)}
+          >
+            Next →
+          </button>
+          <button type="button" className="btn" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+
+      {detailQuery.loading && !d ? <LoadingState message={`Loading diagnosis for #${issueNumber}…`} /> : null}
+      {detailQuery.error ? <ErrorState error={detailQuery.error} onRetry={detailQuery.refetch} /> : null}
+
+      {d && !detailQuery.error ? (
+        <>
+          <div className="diag-meta-grid">
+            <div className="diag-box">
+              <h4>What happens in the data</h4>
+              <p>{d.what_happens}</p>
+            </div>
+            <div className="diag-box">
+              <h4>Why it matters</h4>
+              <p>{d.why_it_matters}</p>
+            </div>
+            <div className="diag-box">
+              <h4>How this explorer solves it</h4>
+              <p>{d.solution_implemented}</p>
+            </div>
+            <div className="diag-box">
+              <h4>Methodology &amp; context</h4>
+              <p>{d.methodology_context}</p>
+            </div>
+          </div>
+
+          {chart && chart.data?.length > 0 ? (
+            <div className="card" style={{ padding: "14px 16px" }}>
+              <h5 className="card-title">{chart.title}</h5>
+              <p className="card-subtitle">{chart.subtitle}</p>
+              <div className="chart-container" style={{ height: "300px" }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  {chart.chart_type === "line" ? (
+                    <LineChart data={chart.data} margin={{ top: 10, right: 16, bottom: 16, left: 6 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e4e0d6" />
+                      <XAxis dataKey={chart.x_key} tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip
+                        formatter={(val, name) => [
+                          val === null || val === undefined ? "—" : formatNumber(val, 2),
+                          name,
+                        ]}
+                      />
+                      <Legend />
+                      {chart.series.map((s) => (
+                        <Line
+                          key={s.key}
+                          type="monotone"
+                          dataKey={s.key}
+                          name={s.label}
+                          stroke={s.color || "#1c5d63"}
+                          strokeWidth={2.2}
+                          dot={false}
+                        />
+                      ))}
+                    </LineChart>
+                  ) : chart.chart_type === "composed" ? (
+                    <ComposedChart data={chart.data} margin={{ top: 10, right: 16, bottom: 16, left: 6 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e4e0d6" />
+                      <XAxis dataKey={chart.x_key} tick={{ fontSize: 11 }} />
+                      <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
+                      <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11 }} />
+                      <Tooltip
+                        formatter={(val, name) => [
+                          val === null || val === undefined ? "—" : formatNumber(val, 2),
+                          name,
+                        ]}
+                      />
+                      <Legend />
+                      {chart.series.map((s, idx) =>
+                        s.type === "line" ? (
+                          <Line
+                            key={s.key}
+                            yAxisId={idx === 0 ? "left" : "right"}
+                            type="monotone"
+                            dataKey={s.key}
+                            name={s.label}
+                            stroke={s.color || "#1c5d63"}
+                            strokeWidth={2.2}
+                            dot={false}
+                          />
+                        ) : (
+                          <Bar
+                            key={s.key}
+                            yAxisId="left"
+                            dataKey={s.key}
+                            name={s.label}
+                            fill={s.color || "#d99b26"}
+                          />
+                        )
+                      )}
+                    </ComposedChart>
+                  ) : (
+                    <BarChart data={chart.data} margin={{ top: 10, right: 16, bottom: 34, left: 6 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e4e0d6" />
+                      <XAxis
+                        dataKey={chart.x_key}
+                        tick={{ fontSize: 10 }}
+                        interval={0}
+                        angle={chart.data.length > 5 ? -22 : 0}
+                        textAnchor={chart.data.length > 5 ? "end" : "middle"}
+                      />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip
+                        formatter={(val, name) => [
+                          val === null || val === undefined ? "—" : formatNumber(val, 2),
+                          name,
+                        ]}
+                      />
+                      <Legend />
+                      {chart.series.map((s) => (
+                        <Bar
+                          key={s.key}
+                          dataKey={s.key}
+                          name={s.label}
+                          fill={s.color || "#1c5d63"}
+                        />
+                      ))}
+                    </BarChart>
+                  )}
+                </ResponsiveContainer>
+              </div>
+              <ChartExplainer
+                measures={chart.story.measures}
+                solves={chart.story.solves}
+                shows={chart.story.shows}
+                watchOuts={chart.story.watch_outs}
+              />
+            </div>
+          ) : null}
+
+          {d.table_rows && d.table_rows.length > 0 ? (
+            <AccessibleDataTable
+              defaultExpanded
+              caption={d.table_caption}
+              columns={d.table_columns}
+              rows={d.table_rows}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 export default function DataQualityView() {
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [extractScope, setExtractScope] = useState("countries");
   const [extractYear, setExtractYear] = useState(2024);
+  const [selectedIssue, setSelectedIssue] = useState(1);
 
   const { data, loading, error, refetch } = useApiQuery((signal) => fetchDataQuality(signal), []);
 
@@ -50,11 +265,11 @@ export default function DataQualityView() {
     <section aria-labelledby="dq-heading">
       <div className="view-header">
         <h2 id="dq-heading" className="view-title">
-          Data Quality &amp; Methodology
+          Data Quality &amp; 20-Problem Diagnostic Lab
         </h2>
         <p className="view-lead">
-          Transparency is a headline feature of this explorer. Every reconciliation, coverage gap,
-          source role, and flagged anomaly is surfaced here without deleting or inventing values.
+          Transparency is a headline feature of this explorer. Click any of the 20 problems below
+          for its full diagnosis, engineering solution, live diagnostic chart, and evidence table.
         </p>
       </div>
 
@@ -155,6 +370,107 @@ export default function DataQualityView() {
           the sharp jump in 2000 and the partial coverage cliff in 2025.
         </p>
         <CoverageHeatmap sourcesPerYear={cov.sources_per_year} sources={data.source_dimension} />
+        <ChartExplainer
+          measures="Count of distinct countries and regions reporting each of the 17 electricity sources per calendar year (1985–2025)."
+          solves="Makes panel-coverage cliffs visible immediately so analysts never confuse new countries joining the file with real electricity growth."
+          shows={`Spans ${cov.year_min}–${cov.year_max} across ${cov.area_count} areas (${cov.country_count} countries, ${cov.region_count} regions).`}
+          watchOuts="Darker cells mean fuller coverage; pale cells pre-2000 and in 2025 signal incomplete panels where fixed-panel mode should be used."
+        />
+      </div>
+
+      {/* 20-item Interactive Issues Register */}
+      <div className="card stack-gap">
+        <div className="chart-header">
+          <div>
+            <h3 className="card-title">Issues Register (20 named checks)</h3>
+            <p className="card-subtitle" style={{ marginBottom: 0 }}>
+              Showing {filteredIssues.length} of {val.issues_register.length} items. Click any card
+              to open its full diagnosis, chart, solution, and evidence table.
+            </p>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+            <div className="control-group" style={{ minWidth: "160px" }}>
+              <label htmlFor="issue-type-filter">Filter by type</label>
+              <select
+                id="issue-type-filter"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
+                <option value="ALL">All types</option>
+                <option value="Anomaly">Anomaly</option>
+                <option value="Limitation">Limitation</option>
+                <option value="User trap">User trap</option>
+                <option value="Anomaly (product idea)">Product idea</option>
+              </select>
+            </div>
+            <div className="control-group" style={{ minWidth: "190px" }}>
+              <label htmlFor="issue-search">Search issues</label>
+              <input
+                id="issue-search"
+                type="search"
+                placeholder="e.g. bioenergy, Net imports…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <IssueDiagnosticPanel
+          issueNumber={selectedIssue}
+          onSelectIssue={setSelectedIssue}
+          onClose={() => setSelectedIssue(null)}
+        />
+
+        <div style={{ marginTop: "12px" }}>
+          {filteredIssues.map((item) => {
+            const isSelected = selectedIssue === item.number;
+            return (
+              <article
+                key={item.issue_id}
+                className={`issue-card clickable${isSelected ? " selected" : ""}`}
+                onClick={() => setSelectedIssue(item.number)}
+              >
+                <div className="issue-head">
+                  <span className="num" style={{ fontWeight: 700, color: "var(--text-muted)" }}>
+                    #{item.number}
+                  </span>
+                  <span className={`badge ${ISSUE_TYPE_BADGE[item.issue_type] || "badge-muted"}`}>
+                    {item.issue_type}
+                  </span>
+                  <span className="badge badge-muted">{item.severity}</span>
+                  {item.row_count !== null && item.row_count !== undefined ? (
+                    <span className="badge badge-accent num">
+                      {formatNumber(item.row_count, 0)} rows
+                    </span>
+                  ) : null}
+                  {item.area_count !== null && item.area_count !== undefined ? (
+                    <span className="badge badge-accent num">
+                      {formatNumber(item.area_count, 0)} areas
+                    </span>
+                  ) : null}
+                  <span className="issue-title">{item.title}</span>
+                </div>
+                <p className="issue-desc">{item.description}</p>
+                <div style={{ marginTop: "8px" }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedIssue(item.number);
+                    }}
+                    aria-pressed={isSelected}
+                  >
+                    {isSelected
+                      ? "Showing full diagnosis above"
+                      : "Inspect full diagnosis, chart & table →"}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </div>
 
       {/* Reconciliation checks */}
@@ -210,90 +526,6 @@ export default function DataQualityView() {
               ))}
             </tbody>
           </table>
-        </div>
-      </div>
-
-      {/* 20-item Issues Register */}
-      <div className="card stack-gap">
-        <div className="chart-header">
-          <div>
-            <h3 className="card-title">Issues Register (20 named checks)</h3>
-            <p className="card-subtitle" style={{ marginBottom: 0 }}>
-              Showing {filteredIssues.length} of {val.issues_register.length} items.
-            </p>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-            <div className="control-group" style={{ minWidth: "160px" }}>
-              <label htmlFor="issue-type-filter">Filter by type</label>
-              <select
-                id="issue-type-filter"
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
-              >
-                <option value="ALL">All types</option>
-                <option value="Anomaly">Anomaly</option>
-                <option value="Limitation">Limitation</option>
-                <option value="User trap">User trap</option>
-                <option value="Anomaly (product idea)">Product idea</option>
-              </select>
-            </div>
-            <div className="control-group" style={{ minWidth: "190px" }}>
-              <label htmlFor="issue-search">Search issues</label>
-              <input
-                id="issue-search"
-                type="search"
-                placeholder="e.g. bioenergy, Net imports…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div style={{ marginTop: "12px" }}>
-          {filteredIssues.map((item) => (
-            <article key={item.issue_id} className="issue-card">
-              <div className="issue-head">
-                <span className="num" style={{ fontWeight: 700, color: "var(--text-muted)" }}>
-                  #{item.number}
-                </span>
-                <span className={`badge ${ISSUE_TYPE_BADGE[item.issue_type] || "badge-muted"}`}>
-                  {item.issue_type}
-                </span>
-                <span className="badge badge-muted">{item.severity}</span>
-                {item.row_count !== null && item.row_count !== undefined ? (
-                  <span className="badge badge-accent num">
-                    {formatNumber(item.row_count, 0)} rows
-                  </span>
-                ) : null}
-                {item.area_count !== null && item.area_count !== undefined ? (
-                  <span className="badge badge-accent num">
-                    {formatNumber(item.area_count, 0)} areas
-                  </span>
-                ) : null}
-                <span className="issue-title">{item.title}</span>
-              </div>
-              <p className="issue-desc">{item.description}</p>
-              {item.recommendation ? (
-                <p className="issue-desc" style={{ marginTop: "4px" }}>
-                  <strong>Handling:</strong> {item.recommendation}
-                </p>
-              ) : null}
-              {(item.examples && item.examples.length > 0) ||
-              (item.metrics && Object.keys(item.metrics).length > 0) ? (
-                <details className="issue-details">
-                  <summary>View metrics &amp; example rows</summary>
-                  <pre className="code-block">
-                    {JSON.stringify(
-                      { metrics: item.metrics, examples: item.examples },
-                      null,
-                      2
-                    )}
-                  </pre>
-                </details>
-              ) : null}
-            </article>
-          ))}
         </div>
       </div>
 
@@ -440,8 +672,8 @@ export default function DataQualityView() {
           and test code. Every number and rule was verified via automated checks: all 104,169 rows
           reconciled against Ember&apos;s totals and published YoY values, known-answer tests,
           synthetic edge-case tests (double counting, series breaks, tiny systems, random-walk
-          forecast gating, and free-text refusals), Ruff linting, Vitest UI tests, and manual
-          review of outputs.
+          forecast gating, and free-text refusals), Ruff linting, Vitest UI tests, headless Chrome
+          rendering checks, and manual review of outputs.
         </p>
       </div>
     </section>

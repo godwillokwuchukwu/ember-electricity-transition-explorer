@@ -13,6 +13,7 @@ import { fetchOverview } from "../api/client";
 import { formatNumber, formatSigned, SOURCE_COLORS } from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
 import AreaSelect from "../components/AreaSelect";
+import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
 import KpiCard from "../components/KpiCard";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateBlocks";
@@ -363,6 +364,19 @@ export default function OverviewView({ filters }) {
                 </LineChart>
               </ResponsiveContainer>
             </div>
+
+            <ChartExplainer
+              measures={
+                chartMode === "shares"
+                  ? `Annual shares (%) of Clean, Fossil, Renewables, Solar, and Wind electricity in ${data.area}.`
+                  : `Annual Total generation (TWh) plotted against modelled lifecycle emissions (MtCO2e) for ${data.area}.`
+              }
+              solves="Tracks whether clean electricity is growing fast enough to bend fossil generation and power-sector emissions over time."
+              shows={
+                `${data.area} in ${data.year}: Total generation ${formatNumber(data.kpis.total_generation_twh, 1)} TWh, Clean ${formatNumber(data.kpis.clean_share_pct, 1)}%, Fossil ${formatNumber(data.kpis.fossil_share_pct, 1)}%, Intensity ${formatNumber(data.kpis.emissions_intensity_gco2e_per_kwh, 0)} gCO2e/kWh.`
+              }
+              watchOuts="Clean = Renewables + Nuclear (includes Bioenergy). Years before 2000 have sparse coverage, and 2025 is provisional and partly estimated."
+            />
 
             <AccessibleDataTable
               caption={`${data.area} annual overview series (${data.coverage.year_min}–${data.coverage.year_max})`}

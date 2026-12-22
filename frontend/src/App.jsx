@@ -10,6 +10,7 @@ import DataQualityView from "./views/DataQualityView";
 import EmissionsView from "./views/EmissionsView";
 import ForecastLabView from "./views/ForecastLabView";
 import GeographyView from "./views/GeographyView";
+import HomeView from "./views/HomeView";
 import MixExplorerView from "./views/MixExplorerView";
 import OverviewView from "./views/OverviewView";
 
@@ -17,7 +18,7 @@ const VALID_VIEWS = new Set(NAV_ITEMS.map((i) => i.id));
 
 function readHashView() {
   const raw = window.location.hash.replace(/^#/, "").trim();
-  return VALID_VIEWS.has(raw) ? raw : "overview";
+  return VALID_VIEWS.has(raw) ? raw : "home";
 }
 
 export default function App() {
@@ -43,6 +44,9 @@ export default function App() {
   const bootError = filtersQuery.error || metadataQuery.error;
 
   const renderView = () => {
+    if (activeView === "home") {
+      return <HomeView onNavigate={handleSelectView} />;
+    }
     if (activeView === "quality") {
       return <DataQualityView />;
     }

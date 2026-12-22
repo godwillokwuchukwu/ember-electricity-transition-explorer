@@ -21,6 +21,7 @@ from app.schemas import (
     ForecastRequest,
     ForecastResponse,
     HealthResponse,
+    IssueDetailResponse,
     MetadataResponse,
     OverviewResponse,
     RankingsResponse,
@@ -34,6 +35,7 @@ from app.services import (
     get_data_quality,
     get_filters,
     get_health,
+    get_issue_detail,
     get_metadata,
     get_overview,
     get_rankings,
@@ -227,6 +229,20 @@ def capacity(
 def data_quality(repo: RepoDep, settings: SettingsDep) -> DataQualityResponse:
     """Return full validation report, coverage heatmap data, and 20-item issues register."""
     return get_data_quality(repo, settings)
+
+
+@router.get(
+    "/data-quality/issues/{issue_number}",
+    response_model=IssueDetailResponse,
+    tags=["data-quality"],
+)
+def data_quality_issue_detail(
+    issue_number: int,
+    repo: RepoDep,
+    settings: SettingsDep,
+) -> IssueDetailResponse:
+    """Return full diagnosis, solution, chart, and table for one of the 20 issues (1–20)."""
+    return get_issue_detail(repo, settings, issue_number)
 
 
 @router.get("/data-quality/extract", tags=["data-quality"])

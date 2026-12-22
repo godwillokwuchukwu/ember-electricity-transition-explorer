@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.validation.schemas import ValidationReport
+from app.validation.schemas import IssueRecord, ValidationReport
 
 from .common import CoverageInfo, PaginationInfo
 from .metadata import KpiRowMappingItem
@@ -198,5 +198,34 @@ class DataQualityResponse(BaseModel):
     source_dimension: list[dict[str, Any]]
     kpi_row_mapping: list[KpiRowMappingItem]
     extract_transformations: list[str]
+    coverage: CoverageInfo
+    units: dict[str, str]
+
+
+class IssueDiagnosticChart(BaseModel):
+    """Chart payload plus business-analyst storytelling for one problem diagnostic."""
+
+    title: str
+    subtitle: str
+    chart_type: Literal["bar", "line", "composed"]
+    x_key: str
+    unit: str
+    series: list[dict[str, Any]]
+    data: list[dict[str, Any]]
+    story: dict[str, str]
+
+
+class IssueDetailResponse(BaseModel):
+    """Full diagnosis, solution, chart, and formatted evidence table for one of the 20 issues."""
+
+    issue: IssueRecord
+    what_happens: str
+    why_it_matters: str
+    solution_implemented: str
+    methodology_context: str
+    chart: IssueDiagnosticChart
+    table_caption: str
+    table_columns: list[dict[str, Any]]
+    table_rows: list[dict[str, Any]]
     coverage: CoverageInfo
     units: dict[str, str]

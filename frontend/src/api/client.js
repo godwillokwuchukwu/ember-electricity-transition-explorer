@@ -149,6 +149,24 @@ export function fetchDataQuality(signal) {
   );
 }
 
+export function fetchIssueDetail(issueNumber, signal) {
+  return requestJson(
+    `/api/data-quality/issues/${issueNumber}`,
+    {},
+    [
+      "issue",
+      "what_happens",
+      "why_it_matters",
+      "solution_implemented",
+      "chart",
+      "table_columns",
+      "table_rows",
+      "coverage",
+    ],
+    signal
+  );
+}
+
 export function getExtractDownloadUrl({ area_scope = "countries", year = 2024 }) {
   return `${API_BASE}/api/data-quality/extract${buildQueryString({ area_scope, year })}`;
 }
