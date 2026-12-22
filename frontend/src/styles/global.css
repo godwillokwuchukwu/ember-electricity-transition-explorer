@@ -1102,6 +1102,25 @@ a:hover {
   font-family: var(--font-mono);
 }
 
+.hero-credit-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.hero-dev-credit {
+  font-size: 0.8rem;
+  color: rgba(241, 245, 249, 0.92);
+  text-shadow: 0 1px 8px rgba(2, 6, 14, 0.95);
+  white-space: nowrap;
+}
+
+.hero-dev-credit strong {
+  color: #38bdf8;
+  font-weight: 700;
+}
+
 .hero-micro-note {
   font-size: 0.7rem;
   color: rgba(226, 232, 240, 0.88);

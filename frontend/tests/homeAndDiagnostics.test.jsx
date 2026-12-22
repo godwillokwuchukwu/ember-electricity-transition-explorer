@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
@@ -61,7 +61,7 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
     ).toBeInTheDocument();
   });
 
-  it("HomeView renders clean full-viewport hero with turbine, HUD slides, and clickable nav buttons", async () => {
+  it("HomeView renders clean full-viewport hero with auto-rotating HUD and developer credit", async () => {
     const user = userEvent.setup();
     api.fetchOverview.mockResolvedValue({
       kpis: {
@@ -91,24 +91,58 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
       screen.getByRole("img", { name: /Moody twilight mountain horizon/i })
     ).toHaveAttribute("src", "/images/ember-hero-horizon.jpg");
     await waitFor(() => expect(screen.getAllByText(/31,985 TWh/i).length).toBeGreaterThanOrEqual(1));
-    // Home stays strictly clean & full-screen — detailed Ember pillars moved to AboutEmberView
-    expect(screen.queryByText(/About Ember & how they operate/i)).not.toBeInTheDocument();
 
-    // Verify HUD slide switcher updates telemetry readout
-    expect(screen.getByText(/Clean Share · World 2025\*/i)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Slide 02/i }));
-    expect(screen.getByText(/Wind & Solar Combined/i)).toBeInTheDocument();
-    expect(screen.getByText("17.5%")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Slide 03/i }));
-    expect(screen.getByText("459 g")).toBeInTheDocument();
+    // Pause button and manual 01/02/03 slide controls removed
+    expect(screen.queryByRole("button", { name: /Pause 3D/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Slide 02/i })).not.toBeInTheDocument();
+
+    // About Ember is not duplicated in the bottom bar (only hero CTA inside HomeView)
+    expect(screen.getAllByRole("button", { name: /^About Ember$/i })).toHaveLength(1);
+
+    // Developer credit displayed at bottom
+    expect(screen.getByText(/Godwill Okwuchukwu Tochukwu/i)).toBeInTheDocument();
 
     // Verify bottom-bar navigation buttons route cleanly
     await user.click(screen.getByRole("button", { name: /20 Diagnostic Checks/i }));
     expect(onNavigate).toHaveBeenCalledWith("quality");
     await user.click(screen.getByRole("button", { name: /20 Transition Questions/i }));
     expect(onNavigate).toHaveBeenCalledWith("ask");
-    await user.click(screen.getAllByRole("button", { name: /^About Ember$/i })[0]);
+    await user.click(screen.getByRole("button", { name: /^About Ember$/i }));
     expect(onNavigate).toHaveBeenCalledWith("about");
+  });
+
+  it("HomeView auto-rotates HUD telemetry slides on interval", async () => {
+    vi.useFakeTimers();
+    try {
+      api.fetchOverview.mockResolvedValue({
+        kpis: {
+          total_generation_twh: 31984.5,
+          total_generation_yoy_twh: 863.8,
+          renewables_share_pct: 33.7,
+          coal_share_pct: 33.1,
+          solar_share_pct: 9.0,
+          wind_share_pct: 8.5,
+          clean_share_pct: 42.1,
+          clean_share_yoy_pp: 1.5,
+          fossil_share_pct: 57.9,
+          emissions_intensity_gco2e_per_kwh: 459,
+        },
+        fixed_panel_summary: { country_count: 95 },
+      });
+
+      render(<HomeView onNavigate={vi.fn()} />);
+      expect(screen.getByText(/Clean Share · World 2025\*/i)).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.getByText(/Wind & Solar Combined/i)).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(screen.getByText(/Lifecycle Intensity/i)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("AboutEmberView renders Ember mission, editorial illustration, live KPIs, and pillars", async () => {

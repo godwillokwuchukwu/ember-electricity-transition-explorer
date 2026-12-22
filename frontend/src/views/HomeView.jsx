@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { fetchOverview } from "../api/client";
 import { formatNumber, formatPct } from "../api/formatters";
 import { useApiQuery } from "../hooks/useApiQuery";
@@ -103,7 +103,13 @@ function TrendSparkline({ trend }) {
 
 export default function HomeView({ onNavigate }) {
   const [activeSlide, setActiveSlide] = useState(0);
-  const [turbinePaused, setTurbinePaused] = useState(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % 3);
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const worldQuery = useApiQuery(
     (signal) =>
@@ -176,7 +182,7 @@ export default function HomeView({ onNavigate }) {
         {/* Rotating Three.js 3D Wind Turbine Layer */}
         <div className="hero-turbine-layer">
           <Suspense fallback={null}>
-            <HeroTurbine3D paused={turbinePaused} />
+            <HeroTurbine3D />
           </Suspense>
         </div>
 
@@ -309,13 +315,6 @@ export default function HomeView({ onNavigate }) {
             <button
               type="button"
               className="hero-bottom-btn"
-              onClick={() => onNavigate("about")}
-            >
-              About Ember
-            </button>
-            <button
-              type="button"
-              className="hero-bottom-btn"
               onClick={() => onNavigate("overview")}
             >
               <strong>104,169</strong> Verified Rows
@@ -343,36 +342,11 @@ export default function HomeView({ onNavigate }) {
             </button>
           </div>
 
-          <div className="hero-slide-controls">
+          <div className="hero-credit-group">
+            <span className="hero-dev-credit">
+              Developed by <strong>Godwill Okwuchukwu Tochukwu</strong>
+            </span>
             <span className="hero-micro-note">Independent · CC BY 4.0 · *2025 provisional</span>
-            <button
-              type="button"
-              className="hero-spin-toggle"
-              onClick={() => setTurbinePaused((p) => !p)}
-              aria-pressed={turbinePaused}
-            >
-              {turbinePaused ? "Spin 3D" : "Pause 3D"}
-            </button>
-            <div className="hero-slide-nav" role="group" aria-label="Telemetry HUD slides">
-              {hudSlides.map((s, idx) => (
-                <button
-                  key={s.num}
-                  type="button"
-                  className={`hero-slide-btn num${activeSlide === idx ? " active" : ""}`}
-                  aria-pressed={activeSlide === idx}
-                  aria-label={`Slide ${s.num}: ${s.label}`}
-                  onClick={() => setActiveSlide(idx)}
-                >
-                  {s.num}
-                </button>
-              ))}
-              <span className="hero-slide-track" aria-hidden="true">
-                <span
-                  className="hero-slide-fill"
-                  style={{ width: `${((activeSlide + 1) / hudSlides.length) * 100}%` }}
-                />
-              </span>
-            </div>
           </div>
         </div>
       </div>
