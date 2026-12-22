@@ -145,6 +145,7 @@ describe("Core views", () => {
       units: { generation: "TWh" },
     });
 
+    const user = userEvent.setup();
     render(<OverviewView filters={FILTERS} />);
     await waitFor(() =>
       expect(screen.getAllByText(/31,984\.5/).length).toBeGreaterThanOrEqual(1)
@@ -152,6 +153,22 @@ describe("Core views", () => {
     expect(screen.getAllByText(/Clean = Renewables \+ Nuclear/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/2025 is provisional and incomplete/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/95 shared countries/i)).toBeInTheDocument();
+
+    // Filters dropdown starts collapsed, opens on click, and closes on Done
+    const filtersBtn = screen.getByRole("button", { name: /Filters/i });
+    expect(filtersBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: /Overview filters/i })).not.toBeInTheDocument();
+
+    await user.click(filtersBtn);
+    expect(filtersBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: /Overview filters/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Year/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Compare with/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Include fixed-panel country summary/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Done$/i }));
+    expect(filtersBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("region", { name: /Overview filters/i })).not.toBeInTheDocument();
   });
 
   it("MixExplorerView displays stackability label and switches hierarchy modes", async () => {

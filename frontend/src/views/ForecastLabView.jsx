@@ -261,7 +261,7 @@ export default function ForecastLabView({ filters }) {
                     x={data.fitted_window_end}
                     stroke="#64707d"
                     strokeDasharray="3 3"
-                    label={{ value: "Fit end", position: "top", fontSize: 11, fill: "#4a5562" }}
+                    label={{ value: "Fit end", position: "top", fontSize: 11, fill: "#cbd5e1" }}
                   />
                   {data.status === "forecast_ready" ? (
                     <>
@@ -270,7 +270,7 @@ export default function ForecastLabView({ filters }) {
                         dataKey="band_95"
                         name="95% interval"
                         stroke="none"
-                        fill="#1c5d63"
+                        fill="#38bdf8"
                         fillOpacity={0.14}
                       />
                       <Area
@@ -278,7 +278,7 @@ export default function ForecastLabView({ filters }) {
                         dataKey="band_80"
                         name="80% interval"
                         stroke="none"
-                        fill="#1c5d63"
+                        fill="#38bdf8"
                         fillOpacity={0.24}
                       />
                     </>
@@ -296,7 +296,7 @@ export default function ForecastLabView({ filters }) {
                     type="monotone"
                     dataKey="historical_fit"
                     name="Historical (fitted)"
-                    stroke="#1a2129"
+                    stroke="#f8fafc"
                     strokeWidth={2.2}
                     dot={false}
                   />
@@ -305,7 +305,7 @@ export default function ForecastLabView({ filters }) {
                       type="monotone"
                       dataKey="forecast_point"
                       name={`${data.selected_model} projection`}
-                      stroke="#1c5d63"
+                      stroke="#38bdf8"
                       strokeWidth={2.3}
                       strokeDasharray="6 4"
                       dot={{ r: 3 }}

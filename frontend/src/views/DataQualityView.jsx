@@ -137,7 +137,7 @@ function IssueDiagnosticPanel({ issueNumber, onSelectIssue, onClose }) {
                           type="monotone"
                           dataKey={s.key}
                           name={s.label}
-                          stroke={s.color || "#1c5d63"}
+                          stroke={s.color || "#38bdf8"}
                           strokeWidth={2.2}
                           dot={false}
                         />
@@ -164,7 +164,7 @@ function IssueDiagnosticPanel({ issueNumber, onSelectIssue, onClose }) {
                             type="monotone"
                             dataKey={s.key}
                             name={s.label}
-                            stroke={s.color || "#1c5d63"}
+                            stroke={s.color || "#38bdf8"}
                             strokeWidth={2.2}
                             dot={false}
                           />
@@ -202,7 +202,7 @@ function IssueDiagnosticPanel({ issueNumber, onSelectIssue, onClose }) {
                           key={s.key}
                           dataKey={s.key}
                           name={s.label}
-                          fill={s.color || "#1c5d63"}
+                          fill={s.color || "#38bdf8"}
                         />
                       ))}
                     </BarChart>

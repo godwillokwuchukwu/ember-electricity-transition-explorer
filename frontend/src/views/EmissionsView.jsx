@@ -152,7 +152,7 @@ export default function EmissionsView({ filters }) {
                         type="monotone"
                         dataKey="emissions_mtco2e"
                         name="Emissions (MtCO2e)"
-                        stroke="#c77d4e"
+                        stroke="#fb923c"
                         strokeWidth={2.2}
                         dot={false}
                       />
@@ -161,7 +161,7 @@ export default function EmissionsView({ filters }) {
                         type="monotone"
                         dataKey="generation_twh"
                         name="Generation (TWh)"
-                        stroke="#1c5d63"
+                        stroke="#38bdf8"
                         strokeWidth={2.2}
                         dot={false}
                       />
@@ -195,7 +195,7 @@ export default function EmissionsView({ filters }) {
                         type="monotone"
                         dataKey="emissions_intensity_gco2e_per_kwh"
                         name="Intensity (gCO2e/kWh)"
-                        stroke="#3d444d"
+                        stroke="#38bdf8"
                         strokeWidth={2.3}
                         dot={false}
                       />

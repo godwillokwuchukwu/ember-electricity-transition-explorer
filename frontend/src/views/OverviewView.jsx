@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -25,6 +25,26 @@ export default function OverviewView({ filters }) {
   const [compareYear, setCompareYear] = useState(filters?.latest_reported_year || 2024);
   const [fixedPanel, setFixedPanel] = useState(true);
   const [chartMode, setChartMode] = useState("shares");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!filtersOpen) return undefined;
+    const onMouseDown = (event) => {
+      if (filterMenuRef.current && !filterMenuRef.current.contains(event.target)) {
+        setFiltersOpen(false);
+      }
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setFiltersOpen(false);
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [filtersOpen]);
 
   const availableYears = useMemo(() => {
     const yrs = filters?.years || [];
@@ -59,56 +79,104 @@ export default function OverviewView({ filters }) {
 
   return (
     <section aria-labelledby="overview-heading">
-      <div className="view-header">
-        <h2 id="overview-heading" className="view-title">
-          Overview
-        </h2>
-        <p className="view-lead">
-          Track headline electricity generation, clean and fossil shares, lifecycle emissions, and
-          data completeness. Every KPI is read directly from its documented Ember source row — never
-          summed across overlapping categories.
-        </p>
-      </div>
-
-      <div className="controls-bar" role="region" aria-label="Overview filters">
-        <AreaSelect id="overview-area" value={area} onChange={handleAreaChange} filters={filters} />
-
-        <div className="control-group">
-          <label htmlFor="overview-year">Year</label>
-          <select id="overview-year" value={year} onChange={(e) => setYear(Number(e.target.value))}>
-            {availableYears.map((y) => (
-              <option key={y} value={y}>
-                {y}
-                {y === filters?.provisional_year ? " (provisional)" : ""}
-              </option>
-            ))}
-          </select>
+      <div className="view-header view-header--with-action">
+        <div>
+          <h2 id="overview-heading" className="view-title">
+            Overview
+          </h2>
+          <p className="view-lead">
+            Track headline electricity generation, clean and fossil shares, lifecycle emissions, and
+            data completeness. Every KPI is read directly from its documented Ember source row — never
+            summed across overlapping categories.
+          </p>
         </div>
 
-        <div className="control-group">
-          <label htmlFor="overview-compare">Compare with</label>
-          <select
-            id="overview-compare"
-            value={compareYear}
-            onChange={(e) => setCompareYear(e.target.value ? Number(e.target.value) : "")}
+        <div className="filter-dropdown-wrap" ref={filterMenuRef}>
+          <button
+            type="button"
+            className="filter-dropdown-btn"
+            aria-expanded={filtersOpen}
+            aria-controls="overview-filters-panel"
+            onClick={() => setFiltersOpen((open) => !open)}
           >
-            <option value="">None</option>
-            {availableYears.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </div>
+            <span>Filters</span>
+            <span className="filter-dropdown-summary">
+              {area} · {year}
+              {compareYear ? ` vs ${compareYear}` : ""}
+            </span>
+            <span className="filter-dropdown-caret" aria-hidden="true">
+              {filtersOpen ? "▴" : "▾"}
+            </span>
+          </button>
 
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={fixedPanel}
-            onChange={(e) => setFixedPanel(e.target.checked)}
-          />
-          Include fixed-panel country summary
-        </label>
+          {filtersOpen ? (
+            <div
+              id="overview-filters-panel"
+              className="filter-dropdown-panel"
+              role="region"
+              aria-label="Overview filters"
+            >
+              <div className="filter-dropdown-grid">
+                <AreaSelect
+                  id="overview-area"
+                  value={area}
+                  onChange={handleAreaChange}
+                  filters={filters}
+                />
+
+                <div className="control-group">
+                  <label htmlFor="overview-year">Year</label>
+                  <select
+                    id="overview-year"
+                    value={year}
+                    onChange={(e) => setYear(Number(e.target.value))}
+                  >
+                    {availableYears.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                        {y === filters?.provisional_year ? " (provisional)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="control-group">
+                  <label htmlFor="overview-compare">Compare with</label>
+                  <select
+                    id="overview-compare"
+                    value={compareYear}
+                    onChange={(e) => setCompareYear(e.target.value ? Number(e.target.value) : "")}
+                  >
+                    <option value="">None</option>
+                    {availableYears.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="filter-dropdown-footer">
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={fixedPanel}
+                    onChange={(e) => setFixedPanel(e.target.checked)}
+                  />
+                  Include fixed-panel country summary
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setFiltersOpen(false)}
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {loading && !data ? <LoadingState message="Loading overview metrics…" /> : null}
@@ -126,7 +194,7 @@ export default function OverviewView({ filters }) {
             </div>
           ) : null}
 
-          <div className="kpi-grid" aria-label="Primary headline KPIs">
+          <div className="kpi-grid kpi-grid--six" aria-label="Primary headline KPIs">
             <KpiCard
               label="Total generation"
               value={data.kpis.total_generation_twh}
@@ -285,9 +353,9 @@ export default function OverviewView({ filters }) {
                     <ReferenceLine
                       x={data.coverage.provisional_year}
                       yAxisId="left"
-                      stroke="#d99b26"
+                      stroke="#fbbf24"
                       strokeDasharray="4 4"
-                      label={{ value: "Provisional", position: "top", fontSize: 11, fill: "#6e4804" }}
+                      label={{ value: "Provisional", position: "top", fontSize: 11, fill: "#fde68a" }}
                     />
                   ) : null}
                   {chartMode === "shares" ? (
@@ -346,7 +414,7 @@ export default function OverviewView({ filters }) {
                         type="monotone"
                         dataKey="total_generation_twh"
                         name="Total generation (TWh)"
-                        stroke="#1c5d63"
+                        stroke="#38bdf8"
                         strokeWidth={2.3}
                         dot={false}
                       />
@@ -355,7 +423,7 @@ export default function OverviewView({ filters }) {
                         type="monotone"
                         dataKey="emissions_mtco2e"
                         name="Emissions (MtCO2e)"
-                        stroke="#c77d4e"
+                        stroke="#fbbf24"
                         strokeWidth={2.1}
                         dot={false}
                       />

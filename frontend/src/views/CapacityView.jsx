@@ -236,7 +236,7 @@ export default function CapacityView({ filters }) {
                       type="monotone"
                       dataKey="capacity_gw"
                       name="Capacity (GW)"
-                      stroke="#1c5d63"
+                      stroke="#38bdf8"
                       strokeWidth={2.2}
                       dot={false}
                     />
