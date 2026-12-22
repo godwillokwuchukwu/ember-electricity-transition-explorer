@@ -5,6 +5,27 @@ import { useApiQuery } from "../hooks/useApiQuery";
 
 const HeroTurbine3D = lazy(() => import("../components/HeroTurbine3D"));
 
+function buildSmoothPath(coords) {
+  if (coords.length < 2) return "";
+  if (coords.length === 2) {
+    return `M${coords[0].x.toFixed(1)},${coords[0].y.toFixed(1)} L${coords[1].x.toFixed(1)},${coords[1].y.toFixed(1)}`;
+  }
+  const tension = 0.2;
+  let d = `M${coords[0].x.toFixed(1)},${coords[0].y.toFixed(1)}`;
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const p0 = coords[i - 1] || coords[i];
+    const p1 = coords[i];
+    const p2 = coords[i + 1];
+    const p3 = coords[i + 2] || p2;
+    const cp1x = p1.x + (p2.x - p0.x) * tension;
+    const cp1y = p1.y + (p2.y - p0.y) * tension;
+    const cp2x = p2.x - (p3.x - p1.x) * tension;
+    const cp2y = p2.y - (p3.y - p1.y) * tension;
+    d += ` C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
 function TrendSparkline({ trend }) {
   const geom = useMemo(() => {
     const pts = Array.isArray(trend)
@@ -18,8 +39,8 @@ function TrendSparkline({ trend }) {
 
     const w = 316;
     const h = 68;
-    const padX = 6;
-    const padTop = 10;
+    const padX = 8;
+    const padTop = 12;
     const padBottom = 8;
     const vals = pts.map((d) => d.total_generation_twh);
     const minV = Math.min(...vals);
@@ -33,9 +54,7 @@ function TrendSparkline({ trend }) {
       return { x, y, year: d.year };
     });
 
-    const linePath = coords
-      .map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`)
-      .join(" ");
+    const linePath = buildSmoothPath(coords);
     const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${h} L${coords[0].x.toFixed(1)},${h} Z`;
     const last = coords[coords.length - 1];
     const firstYr = pts[0].year;
@@ -64,25 +83,67 @@ function TrendSparkline({ trend }) {
       >
         <defs>
           <linearGradient id="heroSparkStroke" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.65" />
+            <stop offset="65%" stopColor="#34d399" stopOpacity="0.72" />
+            <stop offset="100%" stopColor="#6ee7b7" stopOpacity="0.88" />
+          </linearGradient>
+          <linearGradient id="heroSparkPulse" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#38bdf8" />
-            <stop offset="65%" stopColor="#34d399" />
+            <stop offset="55%" stopColor="#a5f3fc" />
             <stop offset="100%" stopColor="#6ee7b7" />
           </linearGradient>
           <linearGradient id="heroSparkFill" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.32" />
+            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.34" />
             <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
           </linearGradient>
+          <filter id="sparkGlow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="2.6" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
         </defs>
-        <path d={geom.areaPath} fill="url(#heroSparkFill)" />
+        <path d={geom.areaPath} fill="url(#heroSparkFill)" className="hero-spark-area" />
         <path
           d={geom.linePath}
           fill="none"
           stroke="url(#heroSparkStroke)"
-          strokeWidth="2.4"
+          strokeWidth="2.2"
           strokeLinejoin="round"
           strokeLinecap="round"
         />
-        <circle cx={geom.last.x} cy={geom.last.y} r="6.5" fill="#34d399" opacity="0.28" />
+        <path
+          d={geom.linePath}
+          pathLength={100}
+          fill="none"
+          stroke="url(#heroSparkPulse)"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+          className="hero-spark-flow"
+          filter="url(#sparkGlow)"
+        />
+        <path
+          d={geom.linePath}
+          pathLength={100}
+          fill="none"
+          stroke="#ecfeff"
+          strokeWidth="4.6"
+          strokeLinecap="round"
+          className="hero-spark-orb"
+          filter="url(#sparkGlow)"
+        />
+        <circle
+          cx={geom.last.x}
+          cy={geom.last.y}
+          r="5"
+          fill="none"
+          stroke="#34d399"
+          strokeWidth="1.4"
+          className="hero-spark-ripple"
+          style={{ transformOrigin: `${geom.last.x}px ${geom.last.y}px` }}
+        />
+        <circle cx={geom.last.x} cy={geom.last.y} r="6.2" fill="#34d399" opacity="0.28" />
         <circle
           cx={geom.last.x}
           cy={geom.last.y}
