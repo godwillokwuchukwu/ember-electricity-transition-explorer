@@ -80,16 +80,9 @@ export default function OverviewView({ filters }) {
   return (
     <section aria-labelledby="overview-heading">
       <div className="view-header view-header--with-action">
-        <div>
-          <h2 id="overview-heading" className="view-title">
-            Overview
-          </h2>
-          <p className="view-lead">
-            Track headline electricity generation, clean and fossil shares, lifecycle emissions, and
-            data completeness. Every KPI is read directly from its documented Ember source row — never
-            summed across overlapping categories.
-          </p>
-        </div>
+        <h2 id="overview-heading" className="view-title">
+          Overview
+        </h2>
 
         <div className="filter-dropdown-wrap" ref={filterMenuRef}>
           <button

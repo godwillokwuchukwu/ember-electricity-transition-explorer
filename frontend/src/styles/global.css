@@ -2313,7 +2313,7 @@ a:hover {
 /* Overview Header Filter Dropdown Button */
 .view-header--with-action {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
