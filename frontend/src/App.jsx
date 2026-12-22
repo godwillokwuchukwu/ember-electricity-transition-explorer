@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { fetchFilters, fetchMetadata } from "./api/client";
+import ErrorBoundary from "./components/ErrorBoundary";
 import Layout, { NAV_ITEMS } from "./components/Layout";
 import { ErrorState, LoadingState } from "./components/StateBlocks";
 import { useApiQuery } from "./hooks/useApiQuery";
@@ -84,7 +85,7 @@ export default function App() {
       onSelectView={handleSelectView}
       metadata={metadataQuery.data}
     >
-      {renderView()}
+      <ErrorBoundary key={activeView}>{renderView()}</ErrorBoundary>
     </Layout>
   );
 }

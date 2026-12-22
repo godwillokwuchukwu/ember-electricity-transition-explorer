@@ -283,6 +283,7 @@ export default function OverviewView({ filters }) {
                   {data.coverage.includes_provisional_year ? (
                     <ReferenceLine
                       x={data.coverage.provisional_year}
+                      yAxisId="left"
                       stroke="#d99b26"
                       strokeDasharray="4 4"
                       label={{ value: "Provisional", position: "top", fontSize: 11, fill: "#6e4804" }}
