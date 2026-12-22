@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: ember-explorer-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: EMBER_CSV_PATH
+        value: /app/data/release_generation_yearly_global.csv
+      - key: EMBER_CSV_URL
+        value: https://files.ember-energy.org/public-downloads/yearly_full_release_long_format.csv
+      - key: EMBER_DOWNLOAD_DATE
+        value: "2026-12-21"
+      - key: EMBER_CACHE_DIR
+        value: /app/data/cache
+      - key: EMBER_REPORT_DIR
+        value: /app/data/reports
+      - key: EMBER_LATEST_REPORTED_YEAR
+        value: "2024"
+      - key: EMBER_PROVISIONAL_YEAR
+        value: "2025"
+      - key: CORS_ORIGINS
+        value: https://your-frontend.vercel.app

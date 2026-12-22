@@ -1,0 +1,273 @@
+"""FastAPI route definitions for Ember Electricity Transition Explorer."""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
+
+from app.config import Settings
+from app.forecasting import run_forecast_pipeline
+from app.ingestion import EmberRepository
+from app.schemas import (
+    AskDataRequest,
+    AskDataResponse,
+    AskPreset,
+    CapacityResponse,
+    DataQualityResponse,
+    ErrorResponse,
+    FiltersResponse,
+    ForecastRequest,
+    ForecastResponse,
+    HealthResponse,
+    MetadataResponse,
+    OverviewResponse,
+    RankingsResponse,
+    TimeseriesResponse,
+)
+from app.services import (
+    answer_question,
+    build_documented_extract_csv,
+    get_ask_presets,
+    get_capacity,
+    get_data_quality,
+    get_filters,
+    get_health,
+    get_metadata,
+    get_overview,
+    get_rankings,
+    get_timeseries,
+)
+
+from .deps import get_app_settings, get_repository
+
+router = APIRouter(
+    prefix="/api",
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid query or analytical rule violation"},
+        422: {"model": ErrorResponse, "description": "Parameter validation error"},
+    },
+)
+
+
+RepoDep = Annotated[EmberRepository, Depends(get_repository)]
+SettingsDep = Annotated[Settings, Depends(get_app_settings)]
+
+
+def _split_csv_param(raw: str | None) -> list[str] | None:
+    if raw is None or not raw.strip():
+        return None
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
+@router.get("/health", response_model=HealthResponse, tags=["system"])
+def health_check(repo: RepoDep) -> HealthResponse:
+    """Check service health and confirm the curated Ember dataset is loaded."""
+    return get_health(repo)
+
+
+@router.get("/metadata", response_model=MetadataResponse, tags=["metadata"])
+def metadata(repo: RepoDep, settings: SettingsDep) -> MetadataResponse:
+    """Return dataset provenance, license attribution, source roles, and KPI row mappings."""
+    return get_metadata(repo, settings)
+
+
+@router.get("/filters", response_model=FiltersResponse, tags=["metadata"])
+def filters(repo: RepoDep, settings: SettingsDep) -> FiltersResponse:
+    """Return separated countries and regions, years, sources, and regional filters."""
+    return get_filters(repo, settings)
+
+
+@router.get("/overview", response_model=OverviewResponse, tags=["analytics"])
+def overview(
+    repo: RepoDep,
+    settings: SettingsDep,
+    area: str = Query(default="World", description="Exact country/economy or region name."),
+    year: int | None = Query(default=None, description="Selected year (defaults to latest)."),
+    compare_year: int | None = Query(
+        default=None,
+        description="Optional comparison year for delta annotations and fixed-panel summary.",
+    ),
+    fixed_panel: bool = Query(
+        default=False,
+        description="When true, include a fixed-panel country comparison summary.",
+    ),
+) -> OverviewResponse:
+    """Return headline KPIs, trend series, factual annotations, and coverage info."""
+    return get_overview(
+        repo,
+        settings,
+        area=area,
+        year=year,
+        compare_year=compare_year,
+        fixed_panel=fixed_panel,
+    )
+
+
+@router.get("/timeseries", response_model=TimeseriesResponse, tags=["analytics"])
+def timeseries(
+    repo: RepoDep,
+    settings: SettingsDep,
+    mode: str = Query(
+        default="mix_fuels",
+        description="Chart mode: mix_fuels, mix_fossil_clean, sources, emissions, compare_areas.",
+    ),
+    areas: str | None = Query(
+        default="World",
+        description="Comma-separated area names (all countries or all regions).",
+    ),
+    sources: str | None = Query(
+        default=None,
+        description="Comma-separated Electricity source labels.",
+    ),
+    start_year: int = Query(default=2000, description="Inclusive start year."),
+    end_year: int | None = Query(default=None, description="Inclusive end year (default latest)."),
+    metric: str = Query(default="generation_twh", description="Metric to return."),
+    stacked: bool = Query(
+        default=False,
+        description="Enforce mutually exclusive stackability check when true.",
+    ),
+) -> TimeseriesResponse:
+    """Return validated, server-aggregated timeseries points for charts."""
+    return get_timeseries(
+        repo,
+        settings,
+        mode=mode,
+        areas=_split_csv_param(areas),
+        sources=_split_csv_param(sources),
+        start_year=start_year,
+        end_year=end_year,
+        metric=metric,
+        stacked=stacked,
+    )
+
+
+@router.get("/rankings", response_model=RankingsResponse, tags=["analytics"])
+def rankings(
+    repo: RepoDep,
+    settings: SettingsDep,
+    year: int = Query(default=2024, description="Target year for ranking."),
+    source: str = Query(default="Total generation", description="Single Electricity source label."),
+    metric: str = Query(default="generation_twh", description="Metric to rank by."),
+    area_scope: Literal["countries", "regions"] = Query(
+        default="countries",
+        description="Strictly separate 'countries' (default) from 'regions'.",
+    ),
+    continent: str | None = Query(default=None, description="Continent filter (countries only)."),
+    ember_region: str | None = Query(
+        default=None, description="Ember region filter (countries only)."
+    ),
+    membership: str | None = Query(
+        default=None,
+        description="Static current-membership flag (countries only).",
+    ),
+    compare_year: int | None = Query(
+        default=None,
+        description="Optional comparison year; automatically enforces fixed-panel intersection.",
+    ),
+    fixed_panel: bool = Query(
+        default=False,
+        description="Explicitly flag fixed-panel mode when compare_year is provided.",
+    ),
+    include_tiny_systems: bool = Query(
+        default=False,
+        description="Include areas generating < 1 TWh in share/percentage rankings.",
+    ),
+    sort_order: Literal["asc", "desc"] = Query(default="desc", description="Sort direction."),
+    limit: int = Query(default=50, ge=1, le=250, description="Page size (1–250)."),
+    offset: int = Query(default=0, ge=0, description="Row offset for pagination."),
+) -> RankingsResponse:
+    """Return paginated country or region rankings with sum-over-sum country group summary."""
+    return get_rankings(
+        repo,
+        settings,
+        year=year,
+        source=source,
+        metric=metric,
+        area_scope=area_scope,
+        continent=continent,
+        ember_region=ember_region,
+        membership=membership,
+        compare_year=compare_year,
+        fixed_panel=fixed_panel,
+        include_tiny_systems=include_tiny_systems,
+        sort_order=sort_order,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/capacity", response_model=CapacityResponse, tags=["analytics"])
+def capacity(
+    repo: RepoDep,
+    settings: SettingsDep,
+    area: str = Query(default="World", description="Exact country/economy or region name."),
+    sources: str | None = Query(
+        default=None,
+        description="Comma-separated source labels (defaults to 9 single fuels).",
+    ),
+    start_year: int = Query(default=2000, description="Inclusive start year."),
+    end_year: int | None = Query(default=None, description="Inclusive end year."),
+    selected_year: int | None = Query(default=None, description="Year for fuel snapshot table."),
+) -> CapacityResponse:
+    """Return capacity (GW), generation (TWh), and fuel-only rough annual utilisation proxy."""
+    return get_capacity(
+        repo,
+        settings,
+        area=area,
+        sources=_split_csv_param(sources),
+        start_year=start_year,
+        end_year=end_year,
+        selected_year=selected_year,
+    )
+
+
+@router.get("/data-quality", response_model=DataQualityResponse, tags=["data-quality"])
+def data_quality(repo: RepoDep, settings: SettingsDep) -> DataQualityResponse:
+    """Return full validation report, coverage heatmap data, and 20-item issues register."""
+    return get_data_quality(repo, settings)
+
+
+@router.get("/data-quality/extract", tags=["data-quality"])
+def data_quality_extract(
+    repo: RepoDep,
+    area_scope: Literal["countries", "regions"] = Query(
+        default="countries",
+        description="Scope to export ('countries' or 'regions').",
+    ),
+    year: int = Query(default=2024, description="Single year to export."),
+) -> Response:
+    """Download a documented single-year, single-scope curated CSV extract."""
+    filename, csv_text = build_documented_extract_csv(repo, area_scope=area_scope, year=year)
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/forecast", response_model=ForecastResponse, tags=["forecasting"])
+def forecast(
+    payload: ForecastRequest,
+    repo: RepoDep,
+    settings: SettingsDep,
+) -> ForecastResponse:
+    """Run chronological rolling-origin backtesting and exploratory trend projection."""
+    return run_forecast_pipeline(repo, settings, payload)
+
+
+@router.get("/ask-data/presets", response_model=list[AskPreset], tags=["ask-data"])
+def ask_data_presets() -> list[AskPreset]:
+    """Return clickable suggested questions for the deterministic Ask the Data panel."""
+    return get_ask_presets()
+
+
+@router.post("/ask-data", response_model=AskDataResponse, tags=["ask-data"])
+def ask_data(
+    payload: AskDataRequest,
+    repo: RepoDep,
+    settings: SettingsDep,
+) -> AskDataResponse:
+    """Answer a whitelisted deterministic data question or refuse honestly."""
+    return answer_question(repo, settings, payload)

@@ -1,0 +1,30 @@
+# Issues Register (20 Named Checks)
+
+> **Disclaimer:** Flagged anomalies are **questions to investigate, not proof of an Ember error**. This register is an independent exploration of Ember's open Yearly Electricity Data (`release_generation_yearly_global.csv`, SHA-256 `e841035185215b4cfa5264b2574eb7445ce61edfc66ebf4a2bbf527340b955ed`, downloaded `2026-12-21`, CC BY 4.0).
+
+Source methodology: [Ember Electricity Data Methodology (PDF)](https://files.ember-energy.org/public-downloads/ember_electricity_data_methodology.pdf)
+
+| # | ID | Type | Severity | Measured count (verified copy) | Summary & handling in explorer |
+| ---: | --- | --- | --- | --- | --- |
+| 1 | `latest_year_coverage` | Limitation | high | 1,811 rows / 95 countries | Only 95 of 209 countries have 2025 rows (`30,796.9` TWh vs World `31,984.5` TWh, gap `1,187.7` TWh / `3.7%`). Provisional banner shown everywhere 2025 appears. |
+| 2 | `early_stopping_areas` | Limitation | medium | 15 areas | Ukraine ends in 2022 and 14 more areas end in 2023. Every ranking row and comparison chart shows `last_observation_year`. |
+| 3 | `series_breaks` | Anomaly | high | 1 break | Germany jumps from `38.58` TWh (gas only, 1989) to `542.26` TWh (1990). General detector trims forecasting windows to post-break periods. |
+| 4 | `pre_2000_thin_coverage` | User trap | medium | 9,890 rows | 1985–89 covers 22 areas, 1990–99 covers 52 areas, with no World row and no capacity. Explorer shows a pre-2000 warning banner. |
+| 5 | `incomplete_source_rows` | Limitation | low | 1,597 of 6,307 area-years | Fewer than 17 source rows exist; missing rows are never treated as zero. |
+| 6 | `impossible_capacity_factor` | Anomaly | high | 1,025 rows | Rows with capacity `>= 0.1` GW report `gen / (cap × 8.76) > 1.0`. Highlighted in Capacity view and never called a verified capacity factor. |
+| 7 | `capacity_falling_generation_rising` | Anomaly | medium | 23 series | Single-fuel series where capacity drops `>= 25%` while generation rises `>= 25%` (e.g., Japan Bioenergy `0.37` GW in 2000 → `0.17` GW in 2014 with `23.628` TWh). |
+| 8 | `generation_with_zero_capacity` | Anomaly | high | 982 rows | Generation `> 0.05` TWh reported with `0` GW capacity (e.g., Iran Other fossil up to `101.6` TWh; likely co-firing booked under gas). Flagged in UI. |
+| 9 | `capacity_missingness` | Limitation | medium | 16,393 rows | Capacity absent before 2000 and higher missingness in 2025 than 2000–2024 (excl. trade/demand). Missingness strip shown in Capacity view. |
+| 10 | `mixed_capacity_definitions` | Limitation | medium | Documented | Coal/gas report gross capacity while others report net; solar mixes AC and DC ratings. Caveat displayed in Capacity view. |
+| 11 | `bioenergy_emissions_understated` | Limitation | medium | Documented | Ember states its bioenergy lifecycle factor is likely a significant underestimate. Clean/Renewables KPI cards explicitly note Bioenergy inclusion. |
+| 12 | `static_gas_factors_methane_gwp` | Limitation | medium | Documented | Gas factors fixed to 2017; upstream methane uses 100-year multiplier of 21. Noted in Emissions view. |
+| 13 | `chp_asymmetry_gas_vs_coal` | Limitation | low | Documented | Gas factors account for CHP; coal factors do not. Noted in Emissions view. |
+| 14 | `wide_gas_intensity_range` | Anomaly | medium | 51 rows > 1,100 | Gas intensity runs `310.0–1,306.6` gCO2e/kWh (`51` rows above `1,100`, exceeding max Coal `1,078.6`). Reported in Data Quality view. |
+| 15 | `double_counting_source_hierarchy` | User trap | high | 49,664 non-fuel rows | Fuels, subtotals, total, trade, and demand share one column. Stackability strictly enforced in backend queries. |
+| 16 | `misleading_is_aggregated_flag` | User trap | high | 5,582 rows | Ember flags `Net imports` as `FALSE` in `Is aggregated source`, so filtering `FALSE` yields Demand rather than generation. Explorer uses `row_type` instead. |
+| 17 | `extreme_or_negative_base_yoy_pct` | User trap | medium | 348 rows (>500%) | Extreme percent changes and `1,401` negative `Net imports` rows (e.g., Norway Net imports 2020 sign flip). Derived `%` change suppressed for trade & small bases (`< 1` TWh). |
+| 18 | `tiny_system_share_distortion` | User trap | medium | 1,385 area-years | Systems generating `< 1.0` TWh (e.g., Palestine 2000) produce extreme shares. Excluded from default share/percentage rankings with toggle. |
+| 19 | `group_flags_vs_region_totals` | User trap | high | Documented | EU/OECD/G20/G7/ASEAN flags apply current membership statically (e.g., Croatia flagged EU in 1990). 19 G20-flagged countries sum to `24,704.0` TWh vs `26,151.9` TWh in the 2024 G20 region row. Timor-Leste absent. |
+| 20 | `missing_provenance_status_column` | Anomaly (product idea) | info | Suggestion | No column distinguishes reported, estimated, or carried-forward values, or gross vs net generation. Whole latest year is therefore marked provisional. |
+
+The full machine-readable output is generated by `python scripts/build_cache.py` into `data/reports/validation_report.json` and `data/reports/validation_summary.md`, and surfaced interactively on the **Data Quality** view.

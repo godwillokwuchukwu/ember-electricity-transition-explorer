@@ -1,0 +1,58 @@
+:root {
+  /* Palette: restrained editorial energy-analytics */
+  --bg-page: #f7f6f2;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f0eee7;
+  --border-subtle: #dedad0;
+  --border-strong: #c4bfb2;
+
+  --text-primary: #1a2129;
+  --text-secondary: #4a5562;
+  --text-muted: #5c6773;
+
+  --accent-primary: #1c5d63;
+  --accent-primary-hover: #15494e;
+  --accent-soft: #e6f2f3;
+
+  --warn-bg: #fef6e4;
+  --warn-border: #d99b26;
+  --warn-text: #6e4804;
+
+  --danger-bg: #fdecec;
+  --danger-border: #c53030;
+  --danger-text: #8b1e1e;
+
+  --ok-bg: #e9f6ee;
+  --ok-border: #2f855a;
+  --ok-text: #1c5e34;
+
+  --info-bg: #eef4fa;
+  --info-border: #3b6ea5;
+  --info-text: #1d4470;
+
+  /* Source series colors */
+  --src-coal: #3d444d;
+  --src-gas: #c77d4e;
+  --src-other-fossil: #8c6d62;
+  --src-nuclear: #6b5b95;
+  --src-hydro: #2b7a9b;
+  --src-wind: #3b9ab2;
+  --src-solar: #d99b26;
+  --src-bioenergy: #5b8c5a;
+  --src-other-renewables: #82a88a;
+  --src-fossil: #7a4b3a;
+  --src-clean: #1c7c6e;
+  --src-renewables: #2d8a68;
+
+  /* Typography */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* Spacing & Shape */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-sm: 0 1px 2px rgba(26, 33, 41, 0.05);
+  --shadow-md: 0 4px 14px rgba(26, 33, 41, 0.06);
+  --container-max: 1280px;
+}

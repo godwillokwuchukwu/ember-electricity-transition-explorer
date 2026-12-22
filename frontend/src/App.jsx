@@ -1,0 +1,90 @@
+import React, { useEffect, useState } from "react";
+import { fetchFilters, fetchMetadata } from "./api/client";
+import Layout, { NAV_ITEMS } from "./components/Layout";
+import { ErrorState, LoadingState } from "./components/StateBlocks";
+import { useApiQuery } from "./hooks/useApiQuery";
+import AskDataView from "./views/AskDataView";
+import CapacityView from "./views/CapacityView";
+import DataQualityView from "./views/DataQualityView";
+import EmissionsView from "./views/EmissionsView";
+import ForecastLabView from "./views/ForecastLabView";
+import GeographyView from "./views/GeographyView";
+import MixExplorerView from "./views/MixExplorerView";
+import OverviewView from "./views/OverviewView";
+
+const VALID_VIEWS = new Set(NAV_ITEMS.map((i) => i.id));
+
+function readHashView() {
+  const raw = window.location.hash.replace(/^#/, "").trim();
+  return VALID_VIEWS.has(raw) ? raw : "overview";
+}
+
+export default function App() {
+  const [activeView, setActiveView] = useState(readHashView);
+
+  useEffect(() => {
+    const onHash = () => setActiveView(readHashView());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  const handleSelectView = (viewId) => {
+    setActiveView(viewId);
+    if (window.location.hash !== `#${viewId}`) {
+      window.location.hash = viewId;
+    }
+  };
+
+  const filtersQuery = useApiQuery((signal) => fetchFilters(signal), []);
+  const metadataQuery = useApiQuery((signal) => fetchMetadata(signal), []);
+
+  const bootLoading = (filtersQuery.loading && !filtersQuery.data) || (metadataQuery.loading && !metadataQuery.data);
+  const bootError = filtersQuery.error || metadataQuery.error;
+
+  const renderView = () => {
+    if (activeView === "quality") {
+      return <DataQualityView />;
+    }
+    if (bootLoading) return <LoadingState message="Loading dataset metadata and filters…" />;
+    if (bootError) {
+      return (
+        <ErrorState
+          error={bootError}
+          onRetry={() => {
+            filtersQuery.refetch();
+            metadataQuery.refetch();
+          }}
+        />
+      );
+    }
+
+    const filters = filtersQuery.data;
+    switch (activeView) {
+      case "mix":
+        return <MixExplorerView filters={filters} />;
+      case "geography":
+        return <GeographyView filters={filters} />;
+      case "emissions":
+        return <EmissionsView filters={filters} />;
+      case "capacity":
+        return <CapacityView filters={filters} />;
+      case "forecast":
+        return <ForecastLabView filters={filters} />;
+      case "ask":
+        return <AskDataView filters={filters} />;
+      case "overview":
+      default:
+        return <OverviewView filters={filters} />;
+    }
+  };
+
+  return (
+    <Layout
+      activeView={activeView}
+      onSelectView={handleSelectView}
+      metadata={metadataQuery.data}
+    >
+      {renderView()}
+    </Layout>
+  );
+}

@@ -1,0 +1,349 @@
+import React from "react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+
+vi.mock("../src/api/client", () => ({
+  fetchOverview: vi.fn(),
+  fetchTimeseries: vi.fn(),
+  fetchRankings: vi.fn(),
+  fetchCapacity: vi.fn(),
+  fetchDataQuality: vi.fn(),
+  getExtractDownloadUrl: vi.fn(() => "/api/data-quality/extract?area_scope=countries&year=2024"),
+}));
+
+import * as api from "../src/api/client";
+import CapacityView from "../src/views/CapacityView";
+import DataQualityView from "../src/views/DataQualityView";
+import GeographyView from "../src/views/GeographyView";
+import MixExplorerView from "../src/views/MixExplorerView";
+import OverviewView from "../src/views/OverviewView";
+
+const FILTERS = {
+  countries: [
+    { area: "Japan", area_type: "Country or economy", iso3_code: "JPN", first_year: 2000, last_year: 2025 },
+  ],
+  regions: [
+    { area: "World", area_type: "Region", iso3_code: null, first_year: 2000, last_year: 2025 },
+  ],
+  years: [2000, 2014, 2024, 2025],
+  sources: [
+    { source: "Total generation", row_type: "total" },
+    { source: "Demand", row_type: "demand" },
+  ],
+  continents: ["Asia"],
+  ember_regions: ["Asia"],
+  membership_flags: [{ key: "g20_member", label: "G20 member (current membership)" }],
+  latest_reported_year: 2024,
+  provisional_year: 2025,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("Core views", () => {
+  it("OverviewView renders KPI definitions and provisional banner", async () => {
+    api.fetchOverview.mockResolvedValue({
+      area: "World",
+      area_type: "Region",
+      year: 2025,
+      compare_year: 2024,
+      last_observation_year: 2025,
+      is_tiny_system: false,
+      kpis: {
+        total_generation_twh: 31984.5,
+        total_generation_yoy_twh: 863.8,
+        clean_share_pct: 42.1,
+        clean_share_yoy_pp: 1.5,
+        renewables_share_pct: 33.7,
+        renewables_share_yoy_pp: 1.9,
+        fossil_share_pct: 57.9,
+        fossil_share_yoy_pp: -1.5,
+        solar_share_pct: 9.0,
+        wind_share_pct: 8.5,
+        coal_share_pct: 33.1,
+        emissions_mtco2e: 14680.0,
+        emissions_yoy_mtco2e: -22.0,
+        emissions_intensity_gco2e_per_kwh: 459,
+        net_imports_twh: 0,
+        demand_twh: 31984.5,
+        definitions: {
+          clean_share: "Clean = Renewables + Nuclear (includes Bioenergy).",
+          renewables_share: "Renewables = Hydro + Wind + Solar + Bioenergy + Other renewables.",
+          fossil_share: "Fossil = Coal + Gas + Other fossil.",
+          emissions: "Modelled lifecycle estimates.",
+          intensity: "Total emissions / total generation.",
+        },
+      },
+      trend: [{ year: 2024, total_generation_twh: 31120.8, clean_share_pct: 40.6 }],
+      annotations: [{ id: "a1", title: "Solar & wind", text: "Added 866 TWh.", year: 2025 }],
+      fixed_panel_summary: {
+        start_year: 2024,
+        end_year: 2025,
+        source: "Total generation",
+        country_count: 95,
+        start_generation_twh: 29900,
+        end_generation_twh: 30797,
+        generation_change_twh: 897,
+        emissions_change_mtco2e: -10,
+        start_intensity_gco2e_per_kwh: 470,
+        end_intensity_gco2e_per_kwh: 458,
+      },
+      coverage: {
+        area_scope: "single_area",
+        area_count: 1,
+        year_min: 2000,
+        year_max: 2025,
+        selected_year: 2025,
+        includes_provisional_year: true,
+        provisional_year: 2025,
+        provisional_banner: "2025 is provisional and incomplete.",
+      },
+      units: { generation: "TWh" },
+    });
+
+    render(<OverviewView filters={FILTERS} />);
+    await waitFor(() =>
+      expect(screen.getAllByText(/31,984\.5/).length).toBeGreaterThanOrEqual(1)
+    );
+    expect(screen.getByText(/Clean = Renewables \+ Nuclear/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/2025 is provisional and incomplete/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/95 shared countries/i)).toBeInTheDocument();
+  });
+
+  it("MixExplorerView displays stackability label and switches hierarchy modes", async () => {
+    const user = userEvent.setup();
+    api.fetchTimeseries.mockResolvedValue({
+      mode: "mix_fuels",
+      stackable: true,
+      level_label: "Mutually exclusive fuels (9 fuels = Total generation)",
+      metric: "generation_twh",
+      areas: ["World"],
+      sources: ["Coal", "Solar"],
+      points: [{ year: 2024, Coal: 10000, Solar: 2200 }],
+      series_metadata: [],
+      coverage: {
+        area_scope: "single_area",
+        area_count: 1,
+        year_min: 2024,
+        year_max: 2024,
+        includes_provisional_year: false,
+        provisional_year: 2025,
+      },
+      units: { generation_twh: "TWh" },
+      notes: [],
+    });
+
+    render(<MixExplorerView filters={FILTERS} />);
+    await waitFor(() =>
+      expect(screen.getByText(/Stackable \(non-overlapping\)/i)).toBeInTheDocument()
+    );
+    await user.selectOptions(screen.getByLabelText(/hierarchy level/i), "mix_fossil_clean");
+    await waitFor(() =>
+      expect(api.fetchTimeseries).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: "mix_fossil_clean" }),
+        expect.anything()
+      )
+    );
+  });
+
+  it("GeographyView separates countries vs regions and toggles tiny systems", async () => {
+    const user = userEvent.setup();
+    api.fetchRankings.mockImplementation(async (params) => ({
+      area_scope: params.area_scope,
+      year: 2024,
+      source: params.source,
+      metric: params.metric,
+      sort_order: "desc",
+      fixed_panel_applied: false,
+      include_tiny_systems: params.include_tiny_systems,
+      excluded_tiny_systems_count: params.include_tiny_systems ? 0 : 12,
+      group_summary:
+        params.area_scope === "countries"
+          ? {
+              country_count: 1,
+              total_generation_twh: 1000,
+              total_emissions_mtco2e: 450,
+              group_intensity_gco2e_per_kwh: 450,
+            }
+          : null,
+      items: [
+        {
+          rank: 1,
+          area: params.area_scope === "countries" ? "Japan" : "World",
+          area_type: params.area_scope === "countries" ? "Country or economy" : "Region",
+          iso3_code: params.area_scope === "countries" ? "JPN" : null,
+          last_observation_year: 2025,
+          value: 1000,
+          generation_twh: 1000,
+          emissions_intensity_gco2e_per_kwh: 450,
+          is_tiny_system: false,
+        },
+      ],
+      pagination: { total_count: 1, limit: 25, offset: 0, returned_count: 1 },
+      coverage: {
+        area_scope: params.area_scope,
+        area_count: 1,
+        country_count: params.area_scope === "countries" ? 1 : 0,
+        selected_year: 2024,
+        includes_provisional_year: false,
+        provisional_year: 2025,
+      },
+      units: { generation_twh: "TWh" },
+      notes: [],
+    }));
+
+    render(<GeographyView filters={FILTERS} />);
+    await waitFor(() => expect(screen.getByText("Japan")).toBeInTheDocument());
+
+    await user.click(screen.getByLabelText(/include tiny systems/i));
+    await waitFor(() =>
+      expect(api.fetchRankings).toHaveBeenCalledWith(
+        expect.objectContaining({ include_tiny_systems: true }),
+        expect.anything()
+      )
+    );
+
+    await user.click(screen.getByRole("button", { name: /regions & groups/i }));
+    await waitFor(() =>
+      expect(screen.getByText(/No group total shown/i)).toBeInTheDocument()
+    );
+  });
+
+  it("CapacityView shows rough annual utilisation proxy disclaimer and flags >100%", async () => {
+    api.fetchCapacity.mockResolvedValue({
+      area: "Japan",
+      area_type: "Country or economy",
+      year_min: 2000,
+      year_max: 2025,
+      selected_year: 2014,
+      sources: ["Bioenergy"],
+      series: [],
+      snapshot_by_fuel: [
+        {
+          year: 2014,
+          source: "Bioenergy",
+          row_type: "fuel",
+          capacity_gw: 0.17,
+          generation_twh: 23.628,
+          utilisation_proxy_derived: 15.866,
+          flag_impossible_cf: true,
+          flag_gen_with_zero_cap: false,
+          warning_message: "Exceeds annual maximum.",
+        },
+      ],
+      missingness_summary: {
+        missing_pct_pre_2000: 100,
+        missing_pct_2000_2024: 5.2,
+        missing_pct_2025: 12.0,
+      },
+      anomaly_counts: { impossible_cf_rows: 1, gen_with_zero_cap_rows: 0 },
+      methodology_caveats: ["Not a verified capacity factor."],
+      coverage: {
+        area_scope: "single_area",
+        area_count: 1,
+        selected_year: 2014,
+        includes_provisional_year: false,
+        provisional_year: 2025,
+      },
+      units: { capacity_gw: "GW", generation_twh: "TWh" },
+    });
+
+    render(<CapacityView filters={FILTERS} />);
+    await waitFor(() => expect(screen.getByText(/>100% proxy/i)).toBeInTheDocument());
+    expect(
+      screen.getAllByText(/rough annual utilisation proxy/i).length
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  it("DataQualityView renders provenance, filters issues register, and documents extract", async () => {
+    const user = userEvent.setup();
+    api.fetchDataQuality.mockResolvedValue({
+      validation: {
+        provenance: {
+          file_name: "release_generation_yearly_global.csv",
+          size_bytes: 15570520,
+          sha256: "e841035185215b4c",
+          download_date: "2026-12-21",
+          loaded_at_utc: "2026-12-22T00:00:00+00:00",
+        },
+        dataset_url: "https://ember-energy.org/data/yearly-electricity-data/",
+        methodology_url: "https://files.ember-energy.org/public-downloads/ember_electricity_data_methodology.pdf",
+        license: "CC BY 4.0",
+        disclaimer: "Questions to investigate, not proof of an Ember error.",
+        all_reconciliations_passed: true,
+        coverage: {
+          row_count: 104169,
+          column_count: 24,
+          area_count: 224,
+          country_count: 209,
+          region_count: 15,
+          source_count: 17,
+          year_min: 1985,
+          year_max: 2025,
+          duplicate_key_row_count: 0,
+          capacity_fp_noise_count: 5345,
+          sources_per_year: { "2024": { Coal: 200 } },
+          null_rates_by_column: { capacity_gw: 27.1 },
+        },
+        reconciliation_checks: [],
+        non_negativity_checks: [],
+        yoy_reconciliation: {
+          comparable_count: 100396,
+          mismatch_count: 0,
+          max_abs_diff: 0,
+          passed: true,
+        },
+        issues_register: [
+          {
+            number: 6,
+            issue_id: "impossible_capacity_factor",
+            issue_type: "Anomaly",
+            severity: "high",
+            title: "Impossible CF",
+            description: "CF > 100%",
+            row_count: 1025,
+            metrics: {},
+            examples: [],
+          },
+          {
+            number: 16,
+            issue_id: "misleading_is_aggregated_flag",
+            issue_type: "User trap",
+            severity: "high",
+            title: "Net imports flag trap",
+            description: "Marked FALSE",
+            row_count: 5582,
+            metrics: {},
+            examples: [],
+          },
+        ],
+      },
+      source_dimension: [
+        { source: "Coal", row_type: "fuel", expected_is_aggregated: false },
+        { source: "Net imports", row_type: "trade", expected_is_aggregated: false },
+      ],
+      kpi_row_mapping: [
+        { kpi: "Total generation", source_row: "Total generation", unit: "TWh" },
+      ],
+      extract_transformations: ["Rounded capacity_gw to 2 decimals."],
+      coverage: {
+        area_scope: "countries",
+        area_count: 224,
+        country_count: 209,
+        year_min: 1985,
+        year_max: 2025,
+      },
+      units: {},
+    });
+
+    render(<DataQualityView />);
+    await waitFor(() => expect(screen.getByText(/Impossible CF/i)).toBeInTheDocument());
+    expect(screen.getByText(/Rounded capacity_gw to 2 decimals/i)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(/filter by type/i), "User trap");
+    expect(screen.queryByText(/Impossible CF/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Net imports flag trap/i)).toBeInTheDocument();
+  });
+});
