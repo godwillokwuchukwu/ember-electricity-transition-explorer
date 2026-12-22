@@ -32,9 +32,32 @@ beforeEach(() => {
   api.fetchAskPresets.mockResolvedValue([
     {
       id: "world_largest_growth",
+      category: "quick",
       label: "Which source grew the most in World (2015→2025)?",
       question_type: "largest_source_change",
       defaults: { area: "World", start_year: 2015, end_year: 2025 },
+    },
+    {
+      id: "q01_clean_vs_demand",
+      number: 1,
+      category: "deep_dive_20",
+      group: "Transition & Mix",
+      answerability: "answered",
+      label: "Is clean generation growth keeping pace with demand?",
+      guidance: "Compare absolute clean-generation gains with demand growth.",
+      question_type: "clean_vs_demand_growth",
+      defaults: { area: "World", start_year: 2015, end_year: 2024 },
+    },
+    {
+      id: "q15_transition_inequality",
+      number: 15,
+      category: "deep_dive_20",
+      group: "Data & Scope",
+      answerability: "external_data_required",
+      label: "How unequal is the transition across geographies?",
+      guidance: "Population data is not present in this file.",
+      question_type: "transition_inequality_per_capita",
+      defaults: { end_year: 2024 },
     },
   ]);
 });
@@ -128,6 +151,69 @@ describe("AskDataView", () => {
     render(<AskDataView filters={FILTERS} />);
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("invalid_year_range")
+    );
+  });
+
+  it("filters and runs questions from the 20-question deck including external-data refusal", async () => {
+    const user = userEvent.setup();
+    api.postAskData
+      .mockResolvedValueOnce({
+        status: "answered",
+        question_type: "largest_source_change",
+        question_label: "Initial",
+        answer_text: "Initial ready.",
+        calculation: "calc",
+        comparison_years: { start_year: 2015, end_year: 2025 },
+        geography: { area: "World" },
+        rows_used: { role: "fuel", sources: ["Solar"], row_count: 2, area_scope: "single_area" },
+        supporting_rows: [],
+        caveats: [],
+        coverage: { area_scope: "single_area", area_count: 1, provisional_year: 2025 },
+        units: {},
+      })
+      .mockResolvedValueOnce({
+        status: "answered",
+        question_type: "clean_vs_demand_growth",
+        question_label: "Clean vs demand",
+        answer_text: "Clean growth lagged demand.",
+        calculation: "dc vs dd",
+        comparison_years: { start_year: 2015, end_year: 2024 },
+        geography: { area: "World" },
+        rows_used: { role: "subtotal+demand", sources: ["Clean", "Demand"], row_count: 20, area_scope: "single_area" },
+        supporting_rows: [],
+        caveats: ["Clean includes Bioenergy."],
+        coverage: { area_scope: "single_area", area_count: 1, provisional_year: 2025 },
+        units: {},
+      })
+      .mockResolvedValueOnce({
+        status: "unanswerable",
+        question_type: "transition_inequality_per_capita",
+        question_label: "Transition inequality",
+        answer_text: "Population data is absent.",
+        calculation: "none",
+        comparison_years: { start_year: null, end_year: 2024 },
+        geography: { area: null, area_scope: "regions" },
+        rows_used: { role: "subtotal+demand", sources: ["Clean", "Demand"], row_count: 5, area_scope: "regions" },
+        missing_data_note: "Join World Bank WDI population data.",
+        supporting_rows: [],
+        caveats: [],
+        coverage: { area_scope: "regions", area_count: 5, provisional_year: 2025 },
+        units: {},
+      });
+
+    render(<AskDataView filters={FILTERS} />);
+    await waitFor(() => expect(screen.getByText("Initial ready.")).toBeInTheDocument());
+    expect(screen.getByText(/20 Energy Transition Research Questions/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Q1.*Is clean generation growth/i }));
+    await waitFor(() => expect(screen.getByText(/Clean growth lagged demand/i)).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: /Data & Scope \(1\)/i }));
+    expect(screen.queryByRole("button", { name: /Q1.*Is clean generation growth/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Q15.*How unequal is the transition/i }));
+    await waitFor(() =>
+      expect(screen.getByText(/Join World Bank WDI population data/i)).toBeInTheDocument()
     );
   });
 });

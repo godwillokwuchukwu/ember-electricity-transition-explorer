@@ -22,13 +22,55 @@ def test_presets_and_openapi_registration(ask_client: TestClient) -> None:
     res = ask_client.get("/api/ask-data/presets")
     assert res.status_code == 200
     presets = res.json()
-    assert len(presets) == 6
+    assert len(presets) == 26
     assert any(p["question_type"] == "largest_source_change" for p in presets)
+    deep = [p for p in presets if p.get("category") == "deep_dive_20"]
+    assert [p["number"] for p in deep] == list(range(1, 21))
 
     spec = ask_client.get("/openapi.json")
     assert spec.status_code == 200
     assert "/api/ask-data" in spec.json()["paths"]
     assert "/api/ask-data/presets" in spec.json()["paths"]
+
+
+def test_all_20_analytical_questions_synthetic(ask_client: TestClient) -> None:
+    presets = ask_client.get("/api/ask-data/presets").json()
+    deep = [p for p in presets if p.get("category") == "deep_dive_20"]
+    assert len(deep) == 20
+
+    for p in deep:
+        qtype = p["question_type"]
+        num = p["number"]
+        payload = {
+            "question_type": qtype,
+            "area": "Alphaland" if num in (1, 4, 5, 7, 11, 12, 17, 19) else "World",
+            "area_scope": p["defaults"].get("area_scope", "countries"),
+            "source": p["defaults"].get("source", "Coal"),
+            "start_year": 2023 if num in (1, 4, 5, 7, 11, 12, 17, 19) else 2024,
+            "end_year": 2025 if num in (1, 4, 5, 7, 11, 12, 17, 19, 18) else 2024,
+            "top_n": 5,
+        }
+        if num in (2, 3, 6, 9, 10, 14, 20):
+            payload["start_year"] = 2023
+            payload["end_year"] = 2024
+        if num == 18:
+            payload["start_year"] = 2024
+            payload["end_year"] = 2025
+        if num in (8, 13, 15, 16, 17, 19):
+            payload["end_year"] = 2024
+
+        res = ask_client.post("/api/ask-data", json=payload)
+        assert res.status_code == 200, f"Q{num} ({qtype}) failed: {res.text}"
+        body = res.json()
+        assert body["question_type"] == qtype
+        assert body["answer_text"]
+        assert body["calculation"]
+        assert body["caveats"]
+        if num in (15, 20):
+            assert body["status"] == "unanswerable"
+            assert body["missing_data_note"]
+        else:
+            assert body["status"] == "answered", f"Q{num} ({qtype}) unexpected: {body}"
 
 
 def test_all_six_whitelisted_question_types(ask_client: TestClient) -> None:
@@ -219,3 +261,19 @@ def test_ask_data_real_dataset() -> None:
         assert r_cov.status_code == 200
         assert "95 of 209" in r_cov.json()["answer_text"]
         assert "1,187.7" in r_cov.json()["answer_text"]
+
+        # Verify all 20 energy transition analytical questions with real defaults
+        presets = client.get("/api/ask-data/presets").json()
+        deep = [p for p in presets if p.get("category") == "deep_dive_20"]
+        assert len(deep) == 20
+        for p in deep:
+            payload = {"question_type": p["question_type"], **p["defaults"]}
+            r = client.post("/api/ask-data", json=payload)
+            assert r.status_code == 200, f"Q{p['number']} failed: {r.text}"
+            body = r.json()
+            if p["number"] in (15, 20):
+                assert body["status"] == "unanswerable"
+                assert body["missing_data_note"]
+            else:
+                assert body["status"] == "answered", f"Q{p['number']} body: {body}"
+                assert len(body["supporting_rows"]) > 0, f"Q{p['number']} empty rows"

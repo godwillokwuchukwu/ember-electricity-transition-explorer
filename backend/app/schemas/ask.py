@@ -15,9 +15,9 @@ class AskDataRequest(BaseModel):
     question_type: str | None = Field(
         default=None,
         description=(
-            "Whitelisted question type: largest_source_change, share_change_pp, "
-            "top_areas_metric, year_to_year_comparison, intensity_trend, coverage_summary, "
-            "or free_text."
+            "Whitelisted question type: 6 core templates (largest_source_change, share_change_pp, "
+            "top_areas_metric, year_to_year_comparison, intensity_trend, coverage_summary), "
+            "20 energy transition analytical questions, or free_text."
         ),
     )
     free_text: str | None = Field(default=None, max_length=300)
@@ -56,6 +56,11 @@ class AskPreset(BaseModel):
     label: str
     question_type: str
     defaults: dict[str, Any] = Field(default_factory=dict)
+    number: int | None = None
+    category: str = "quick"
+    group: str | None = None
+    guidance: str | None = None
+    answerability: Literal["answered", "caveated", "external_data_required"] = "answered"
 
 
 class AskDataResponse(BaseModel):

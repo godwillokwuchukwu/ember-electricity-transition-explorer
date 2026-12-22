@@ -20,6 +20,11 @@ from .analytics_utils import (
     validate_year,
     validate_year_range,
 )
+from .ask_questions_20 import (
+    DEEP_DIVE_20_PRESETS,
+    DEEP_DIVE_20_TYPES,
+    dispatch_question_20,
+)
 from .errors import ApiValidationError
 from .rankings_service import get_rankings
 
@@ -30,6 +35,7 @@ WHITELISTED_QUESTION_TYPES: tuple[str, ...] = (
     "year_to_year_comparison",
     "intensity_trend",
     "coverage_summary",
+    *DEEP_DIVE_20_TYPES,
 )
 
 SUGGESTED_QUESTIONS: tuple[AskPreset, ...] = (
@@ -112,8 +118,8 @@ _UNANSWERABLE_RULES: tuple[tuple[tuple[str, ...], str], ...] = (
 
 
 def get_ask_presets() -> list[AskPreset]:
-    """Return clickable suggested question definitions."""
-    return list(SUGGESTED_QUESTIONS)
+    """Return clickable suggested question definitions (6 quick + 20 deep-dive)."""
+    return [*SUGGESTED_QUESTIONS, *DEEP_DIVE_20_PRESETS]
 
 
 def _unanswerable_response(
@@ -186,6 +192,18 @@ def _route_free_text(text: str) -> tuple[str | None, str | None]:
         return "coverage_summary", None
     if _contains_any_term(lower, ("compare", "between", "versus", "vs")):
         return "year_to_year_comparison", None
+    if "keeping pace" in lower or ("clean" in lower and "demand" in lower):
+        return "clean_vs_demand_growth", None
+    if _contains_any_term(lower, ("decoupling", "decouple")):
+        return "emissions_generation_decoupling", None
+    if _contains_any_term(lower, ("bioenergy", "biomass")):
+        return "bioenergy_materiality_in_clean", None
+    if "import-dependent" in lower or "import dependent" in lower:
+        return "import_dependent_systems", None
+    if "fixed panel" in lower:
+        return "progress_vs_coverage_effect", None
+    if "emissions share" in lower and "generation share" in lower:
+        return "gen_vs_emissions_share_alignment", None
 
     return (
         None,
@@ -854,6 +872,10 @@ def answer_question(
         return _answer_intensity_trend(repo, settings, request)
     if qtype == "coverage_summary":
         return _answer_coverage_summary(repo, settings, request)
+
+    deep_resp = dispatch_question_20(repo, settings, request, qtype)
+    if deep_resp is not None:
+        return deep_resp
 
     return _unanswerable_response(
         settings=settings,

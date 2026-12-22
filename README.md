@@ -19,7 +19,7 @@ Built to make honest energy-data analysis easy and wrong conclusions hard: every
 - **Forecast Lab:** Annual univariate exploratory trend projections (`total_generation`, `total_emissions`, single fuels) with chronological rolling-origin backtesting, Naive/Drift baselines, Theta/AutoETS/AutoARIMA candidates, 10% MAE selection gate, series-break trimming, provisional `2025` holdout, and physical-range clipping.
 - **Data Quality & Methodology:** File provenance, year × source coverage heatmap, accounting & YoY reconciliation checks, **clickable 20-Problem Diagnostic Lab** (`GET /api/data-quality/issues/{1..20}`) where each issue opens a full explanation, solution, tailored diagnostic chart + analyst storytelling, and evidence table, plus source-role table, KPI mapping, null-rate bars, documented single-year CSV extract download, and AI-use disclosure.
 - **Analyst Storytelling (`ChartExplainer`):** Every chart across the explorer includes a 4-part analyst block explaining what it measures, the problem/question it solves, what the current data shows, and how to read it safely.
-- **Ask the Data:** Deterministic guided analyst panel powered by 6 whitelisted Python functions (no LLM, no paid API) with exact calculation formulas, rows used, and honest refusals for out-of-scope questions.
+- **Ask the Data:** Deterministic guided analyst panel powered by 6 core templates + an interactive **20 Energy Transition Research Questions deck** (filterable by topic, all deterministic Python, no LLM, no paid API) with exact formulas, rows used, and honest refusals where external population, weather, or policy-target data is missing.
 
 ---
 
