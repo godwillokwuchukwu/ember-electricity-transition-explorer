@@ -28,6 +28,17 @@ export default function Layout({ activeView, onSelectView, metadata, children })
         Skip to main content
       </a>
 
+      {!isHome ? (
+        <div className="app-backdrop" aria-hidden="true">
+          <img
+            src="/images/ember-hero-horizon.jpg"
+            alt=""
+            className="app-backdrop-img"
+          />
+          <div className="app-backdrop-vignette" />
+        </div>
+      ) : null}
+
       <header className={`site-header site-header--unified${isHome ? " site-header--overlay" : ""}`}>
         <div className="header-inner">
           <div className="overlay-brand-row">
@@ -37,7 +48,7 @@ export default function Layout({ activeView, onSelectView, metadata, children })
               onClick={() => handleSelect("home")}
             >
               <span className="overlay-brand-dot" aria-hidden="true" />
-              <span>{isHome ? "Ember Explorer" : "Ember Electricity Transition Explorer"}</span>
+              <span>Ember Electricity Transition Explorer</span>
             </button>
             <div className="overlay-mobile-actions">
               <span className="overlay-cc-pill">CC BY 4.0</span>

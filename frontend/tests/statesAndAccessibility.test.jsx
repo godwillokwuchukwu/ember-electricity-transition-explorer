@@ -107,6 +107,8 @@ describe("States and accessibility primitives", () => {
         <div>Home body</div>
       </Layout>
     );
-    expect(screen.getByRole("button", { name: /^Ember Explorer$/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Ember Electricity Transition Explorer/i })
+    ).toBeInTheDocument();
   });
 });
