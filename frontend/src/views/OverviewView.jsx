@@ -257,7 +257,6 @@ export default function OverviewView({ filters }) {
               delta={data.kpis.total_generation_yoy_twh}
               deltaUnit="TWh"
               definition="From Ember's 'Total generation' row (sum of the 9 fuels)."
-              isProvisional={data.year === data.coverage.provisional_year}
             />
             <KpiCard
               label="Clean share"
@@ -267,7 +266,6 @@ export default function OverviewView({ filters }) {
               delta={data.kpis.clean_share_yoy_pp}
               deltaUnit="pp"
               definition={data.kpis.definitions?.clean_share}
-              isProvisional={data.year === data.coverage.provisional_year}
             />
             <KpiCard
               label="Renewables share"
@@ -277,7 +275,6 @@ export default function OverviewView({ filters }) {
               delta={data.kpis.renewables_share_yoy_pp}
               deltaUnit="pp"
               definition={data.kpis.definitions?.renewables_share}
-              isProvisional={data.year === data.coverage.provisional_year}
             />
             <KpiCard
               label="Fossil share"
@@ -287,7 +284,6 @@ export default function OverviewView({ filters }) {
               delta={data.kpis.fossil_share_yoy_pp}
               deltaUnit="pp"
               definition={data.kpis.definitions?.fossil_share}
-              isProvisional={data.year === data.coverage.provisional_year}
             />
             <KpiCard
               label="Power emissions"
@@ -297,7 +293,6 @@ export default function OverviewView({ filters }) {
               delta={data.kpis.emissions_yoy_mtco2e}
               deltaUnit="MtCO2e"
               definition={data.kpis.definitions?.emissions}
-              isProvisional={data.year === data.coverage.provisional_year}
             />
             <KpiCard
               label="Emissions intensity"
@@ -305,7 +300,6 @@ export default function OverviewView({ filters }) {
               unit="gCO2e/kWh"
               decimals={0}
               definition={data.kpis.definitions?.intensity}
-              isProvisional={data.year === data.coverage.provisional_year}
             />
           </div>
 
