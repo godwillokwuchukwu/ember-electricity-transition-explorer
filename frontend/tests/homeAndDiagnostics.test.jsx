@@ -8,6 +8,8 @@ vi.mock("../src/api/client", () => ({
   fetchCapacity: vi.fn(),
   fetchDataQuality: vi.fn(),
   fetchIssueDetail: vi.fn(),
+  fetchSyncStatus: vi.fn(),
+  postSyncRefresh: vi.fn(),
   getExtractDownloadUrl: vi.fn(() => "/api/data-quality/extract?area_scope=countries&year=2024"),
 }));
 
@@ -32,6 +34,44 @@ beforeEach(() => {
       coverage: { row_count: 104169, area_count: 224 },
       issues_register: Array.from({ length: 20 }, (_, i) => ({ number: i + 1 })),
     },
+  });
+  api.fetchSyncStatus.mockResolvedValue({
+    configured: true,
+    auto_sync_enabled: true,
+    interval_hours: 24,
+    api_base_url: "https://api.ember-energy.org/v1",
+    status: "up_to_date",
+    using_synced_dataset: false,
+    active_csv_name: "release_generation_yearly_global.csv",
+    local_year_min: 1985,
+    local_year_max: 2025,
+    api_latest_year: 2025,
+    api_available_years: [2024, 2025],
+    synced_years: [],
+    rows_added: 0,
+    rows_updated: 0,
+    last_checked_utc: "2026-12-22T12:00:00+00:00",
+    last_synced_utc: null,
+    last_error: null,
+  });
+  api.postSyncRefresh.mockResolvedValue({
+    configured: true,
+    auto_sync_enabled: true,
+    interval_hours: 24,
+    api_base_url: "https://api.ember-energy.org/v1",
+    status: "synced",
+    using_synced_dataset: true,
+    active_csv_name: "ember_synced_global.csv",
+    local_year_min: 1985,
+    local_year_max: 2026,
+    api_latest_year: 2026,
+    api_available_years: [2024, 2025, 2026],
+    synced_years: [2026],
+    rows_added: 1811,
+    rows_updated: 0,
+    last_checked_utc: "2026-12-22T12:05:00+00:00",
+    last_synced_utc: "2026-12-22T12:05:00+00:00",
+    last_error: null,
   });
 });
 
@@ -301,8 +341,15 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
       units: {},
     }));
 
-    render(<DataQualityView />);
+    const onDataSynced = vi.fn();
+    render(<DataQualityView onDataSynced={onDataSynced} />);
     await waitFor(() => expect(screen.getByText(/95 countries in 2025\./i)).toBeInTheDocument());
+    expect(screen.getByText(/Live Ember API Sync/i)).toBeInTheDocument();
+    expect(screen.getByText(/Up to date/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Sync with Ember API Now/i }));
+    await waitFor(() => expect(api.postSyncRefresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onDataSynced).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(/\+1811 added/i)).toBeInTheDocument();
     await user.click(screen.getByText("Japan Bioenergy divergence"));
     await waitFor(() =>
       expect(screen.getByText(/Japan Bioenergy cap fell to 0\.17 GW\./i)).toBeInTheDocument()

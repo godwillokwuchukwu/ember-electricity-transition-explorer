@@ -52,7 +52,14 @@ export default function App() {
       return <AboutEmberView onNavigate={handleSelectView} />;
     }
     if (activeView === "quality") {
-      return <DataQualityView />;
+      return (
+        <DataQualityView
+          onDataSynced={() => {
+            filtersQuery.refetch();
+            metadataQuery.refetch();
+          }}
+        />
+      );
     }
     if (bootLoading) return <LoadingState message="Loading dataset metadata and filters…" />;
     if (bootError) {

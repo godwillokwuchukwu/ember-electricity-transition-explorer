@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -11,11 +12,29 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import Settings, get_settings
-from app.ingestion import EmberRepository, InMemoryEmberRepository
+from app.ingestion import EmberRepository, InMemoryEmberRepository, sync_with_ember_api
 from app.schemas import ErrorResponse
 from app.services import ApiValidationError
 
 from .routes import router
+
+
+async def _auto_sync_loop(app: FastAPI, cfg: Settings) -> None:
+    """Periodically check Ember's live API and hot-reload when new data arrives."""
+    interval_seconds = max(3600, cfg.auto_sync_interval_hours * 3600)
+    await asyncio.sleep(2.0)
+    while True:
+        try:
+            async with app.state.sync_lock:
+                status = await asyncio.to_thread(sync_with_ember_api, cfg)
+                if status.status == "synced" and hasattr(app.state.repository, "reload"):
+                    await asyncio.to_thread(app.state.repository.reload)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Never crash the background loop; errors are persisted in sync_state.json
+            pass
+        await asyncio.sleep(interval_seconds)
 
 
 def create_app(
@@ -27,9 +46,21 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if app.state.repository is None:
+        injected_repo = app.state.repository is not None
+        if not injected_repo:
             app.state.repository = InMemoryEmberRepository(settings=cfg, use_cache=True)
-        yield
+
+        sync_task: asyncio.Task[None] | None = None
+        if not injected_repo and cfg.auto_sync_enabled and cfg.ember_api_key:
+            sync_task = asyncio.create_task(_auto_sync_loop(app, cfg))
+
+        try:
+            yield
+        finally:
+            if sync_task is not None:
+                sync_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await sync_task
 
     app = FastAPI(
         title="Ember Electricity Transition Explorer API",
@@ -43,6 +74,7 @@ def create_app(
     )
     app.state.settings = cfg
     app.state.repository = repository
+    app.state.sync_lock = asyncio.Lock()
 
     app.add_middleware(
         CORSMiddleware,

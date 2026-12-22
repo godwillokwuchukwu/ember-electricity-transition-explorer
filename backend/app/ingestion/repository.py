@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ from app.config import (
 from app.validation.checks import run_validation
 from app.validation.schemas import ValidationReport
 
+from .api_sync import resolve_active_csv_path
 from .loader import EmberDataset, ProvenanceInfo, compute_file_provenance, load_ember_csv
 
 
@@ -61,11 +63,25 @@ class InMemoryEmberRepository(EmberRepository):
         force_rebuild: bool = False,
     ) -> None:
         self.settings = settings or get_settings()
+        self._lock = threading.RLock()
+        self._use_cache = use_cache
+        self._effective_settings: Settings = self.settings
+        self._using_synced_dataset: bool = False
         self._dataset: EmberDataset | None = None
         self._countries_df: pd.DataFrame | None = None
         self._regions_df: pd.DataFrame | None = None
         self._report: ValidationReport | None = None
         self._load(use_cache=use_cache, force_rebuild=force_rebuild)
+
+    def _compute_effective_settings(self, data_max_year: int) -> Settings:
+        if self.settings.auto_detect_years and data_max_year > self.settings.provisional_year:
+            return self.settings.model_copy(
+                update={
+                    "provisional_year": data_max_year,
+                    "latest_reported_year": data_max_year - 1,
+                }
+            )
+        return self.settings
 
     def _cache_paths(self, sha256: str) -> dict[str, Path]:
         tag = sha256[:12]
@@ -79,7 +95,7 @@ class InMemoryEmberRepository(EmberRepository):
         }
 
     def _load(self, *, use_cache: bool, force_rebuild: bool) -> None:
-        csv_path = self.settings.ember_csv_path
+        csv_path, using_synced = resolve_active_csv_path(self.settings)
         probe_prov = compute_file_provenance(csv_path, self.settings.ember_download_date)
         paths = self._cache_paths(probe_prov.sha256)
 
@@ -95,15 +111,29 @@ class InMemoryEmberRepository(EmberRepository):
             )
             dup_rows = df.loc[df["is_duplicate_key_derived"]].copy()
 
-            self._dataset = EmberDataset(
+            data_max_year = int(meta.get("year_max", df["year"].max())) if len(df) else 0
+            eff_settings = self._compute_effective_settings(data_max_year)
+            if "effective_provisional_year" in meta and "effective_latest_reported_year" in meta:
+                eff_settings = eff_settings.model_copy(
+                    update={
+                        "provisional_year": int(meta["effective_provisional_year"]),
+                        "latest_reported_year": int(meta["effective_latest_reported_year"]),
+                    }
+                )
+
+            dataset = EmberDataset(
                 df=df,
                 provenance=provenance,
                 capacity_fp_noise_count=int(meta["capacity_fp_noise_count"]),
                 duplicate_key_rows=dup_rows,
             )
-            self._countries_df = countries_df
-            self._regions_df = regions_df
-            self._report = report
+            with self._lock:
+                self._dataset = dataset
+                self._countries_df = countries_df
+                self._regions_df = regions_df
+                self._report = report
+                self._effective_settings = eff_settings
+                self._using_synced_dataset = using_synced
             return
 
         dataset = load_ember_csv(
@@ -111,14 +141,19 @@ class InMemoryEmberRepository(EmberRepository):
             download_date=self.settings.ember_download_date,
             settings=self.settings,
         )
+        data_max_year = int(dataset.df["year"].max()) if len(dataset.df) else 0
+        eff_settings = self._compute_effective_settings(data_max_year)
         countries_df = dataset.df.loc[dataset.df["area_type"] == COUNTRY_AREA_TYPE].copy()
         regions_df = dataset.df.loc[dataset.df["area_type"] == REGION_AREA_TYPE].copy()
-        report = run_validation(dataset, self.settings)
+        report = run_validation(dataset, eff_settings)
 
-        self._dataset = dataset
-        self._countries_df = countries_df
-        self._regions_df = regions_df
-        self._report = report
+        with self._lock:
+            self._dataset = dataset
+            self._countries_df = countries_df
+            self._regions_df = regions_df
+            self._report = report
+            self._effective_settings = eff_settings
+            self._using_synced_dataset = using_synced
 
         if use_cache:
             self.settings.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -130,6 +165,9 @@ class InMemoryEmberRepository(EmberRepository):
                     {
                         "provenance": dataset.provenance.model_dump(mode="json"),
                         "capacity_fp_noise_count": dataset.capacity_fp_noise_count,
+                        "year_max": data_max_year,
+                        "effective_provisional_year": eff_settings.provisional_year,
+                        "effective_latest_reported_year": eff_settings.latest_reported_year,
                     },
                     indent=2,
                 ),
@@ -140,25 +178,44 @@ class InMemoryEmberRepository(EmberRepository):
                 encoding="utf-8",
             )
 
+    def reload(self, *, force_rebuild: bool = False) -> None:
+        """Hot-reload the active CSV (baseline or newly synced overlay) into memory."""
+        self._load(use_cache=self._use_cache, force_rebuild=force_rebuild)
+
+    def get_effective_settings(self) -> Settings:
+        """Return settings adjusted dynamically for the latest year present in the loaded data."""
+        with self._lock:
+            return self._effective_settings
+
+    def is_using_synced_dataset(self) -> bool:
+        """Return True when the active dataset is the live-synced overlay CSV."""
+        with self._lock:
+            return self._using_synced_dataset
+
     def get_dataframe(self) -> pd.DataFrame:
-        assert self._dataset is not None
-        return self._dataset.df
+        with self._lock:
+            assert self._dataset is not None
+            return self._dataset.df
 
     def get_countries_df(self) -> pd.DataFrame:
-        assert self._countries_df is not None
-        return self._countries_df
+        with self._lock:
+            assert self._countries_df is not None
+            return self._countries_df
 
     def get_regions_df(self) -> pd.DataFrame:
-        assert self._regions_df is not None
-        return self._regions_df
+        with self._lock:
+            assert self._regions_df is not None
+            return self._regions_df
 
     def get_provenance(self) -> ProvenanceInfo:
-        assert self._dataset is not None
-        return self._dataset.provenance
+        with self._lock:
+            assert self._dataset is not None
+            return self._dataset.provenance
 
     def get_validation_report(self) -> ValidationReport:
-        assert self._report is not None
-        return self._report
+        with self._lock:
+            assert self._report is not None
+            return self._report
 
     def get_source_dimension(self) -> list[dict[str, Any]]:
         return [dict(item) for item in SOURCE_DIMENSION]

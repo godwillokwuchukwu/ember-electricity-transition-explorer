@@ -75,17 +75,17 @@ const MODULE_CARDS = [
 
 export default function AboutEmberView({ onNavigate }) {
   const worldQuery = useApiQuery(
-    (signal) =>
-      fetchOverview(
-        { area: "World", year: 2025, compare_year: 2024, fixed_panel: true },
-        signal
-      ),
+    (signal) => fetchOverview({ area: "World", fixed_panel: true }, signal),
     []
   );
 
   const w = worldQuery.data;
   const k = w?.kpis;
   const countryCount = w?.fixed_panel_summary?.country_count ?? 95;
+  const latestYear = w?.year ?? 2025;
+  const yearMin = w?.coverage?.year_min ?? 1985;
+  const totalAreas = w?.coverage?.area_count ?? 224;
+  const totalCountries = w?.coverage?.country_count ?? 209;
 
   return (
     <section aria-labelledby="about-heading">
@@ -112,7 +112,7 @@ export default function AboutEmberView({ onNavigate }) {
             <h3 className="card-title">Open electricity data &amp; mission</h3>
             <p style={{ fontSize: "0.92rem", color: "var(--text-secondary)", marginTop: "6px" }}>
               Every figure in this explorer comes directly from Ember&apos;s Yearly Electricity Data
-              release (1985–2025, 104,169 rows, 224 countries and regions). Rather than hiding
+              release ({yearMin}–{latestYear}, {totalAreas} countries and regions). Rather than hiding
               reporting gaps or rounding quirks, this workspace exposes source roles, fixed-panel
               coverage counts, provisional-year flags, and modelled emission assumptions side by
               side.
@@ -182,11 +182,11 @@ export default function AboutEmberView({ onNavigate }) {
         </div>
       </div>
 
-      {/* Live World 2025 Snapshot Strip */}
+      {/* Live World Snapshot Strip */}
       {w ? (
-        <div className="home-kpi-strip" role="region" aria-label="Live World 2025 snapshot">
+        <div className="home-kpi-strip" role="region" aria-label={`Live World ${latestYear} snapshot`}>
           <div className="home-stat">
-            <span className="kpi-label">World 2025 generation*</span>
+            <span className="kpi-label">World {latestYear} generation*</span>
             <strong className="num">{formatNumber(k.total_generation_twh, 0)} TWh</strong>
           </div>
           <div className="home-stat">
@@ -208,8 +208,8 @@ export default function AboutEmberView({ onNavigate }) {
             </strong>
           </div>
           <div className="home-stat">
-            <span className="kpi-label">*2025 coverage</span>
-            <strong className="num">{countryCount} of 209 countries (provisional)</strong>
+            <span className="kpi-label">*{latestYear} coverage</span>
+            <strong className="num">{countryCount} of {totalCountries} countries (provisional)</strong>
           </div>
         </div>
       ) : null}
@@ -238,7 +238,7 @@ export default function AboutEmberView({ onNavigate }) {
           solves="Helps non-specialists see why fuels, subtotals, trade, and demand cannot be added together in a single spreadsheet SUM."
           shows={
             w
-              ? `World 2025 provisional snapshot shows Clean at ${formatPct(k.clean_share_pct, 1)} (Renewables ${formatPct(k.renewables_share_pct, 1)} including Bioenergy) and Fossil at ${formatPct(k.fossil_share_pct, 1)}.`
+              ? `World ${latestYear} provisional snapshot shows Clean at ${formatPct(k.clean_share_pct, 1)} (Renewables ${formatPct(k.renewables_share_pct, 1)} including Bioenergy) and Fossil at ${formatPct(k.fossil_share_pct, 1)}.`
               : "Connects generation sources through a central grid hub to demand, cross-border trade, and emissions."
           }
           watchOuts="This 3D scene is a conceptual educational diagram — use the analytical charts in Overview, Electricity Mix, and Data Quality for exact audited figures."

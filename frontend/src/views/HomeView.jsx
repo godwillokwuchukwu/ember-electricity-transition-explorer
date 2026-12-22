@@ -108,25 +108,11 @@ export default function HomeView({ onNavigate }) {
   }, []);
 
   const worldQuery = useApiQuery(
-    (signal) =>
-      fetchOverview(
-        { area: "World", year: 2025, compare_year: 2024, fixed_panel: true },
-        signal
-      ),
+    (signal) => fetchOverview({ area: "World", fixed_panel: true }, signal),
     []
   );
   const capQuery = useApiQuery(
-    (signal) =>
-      fetchCapacity(
-        {
-          area: "World",
-          sources: "Solar,Wind",
-          start_year: 2024,
-          end_year: 2025,
-          selected_year: 2025,
-        },
-        signal
-      ),
+    (signal) => fetchCapacity({ area: "World", sources: "Solar,Wind" }, signal),
     []
   );
   const dqQuery = useApiQuery((signal) => fetchDataQuality(signal), []);
@@ -138,6 +124,11 @@ export default function HomeView({ onNavigate }) {
   const windSnap = capQuery.data?.snapshot_by_fuel?.find((r) => r.source === "Wind");
   const dqCov = dqQuery.data?.validation?.coverage;
   const issueCount = dqQuery.data?.validation?.issues_register?.length;
+  const latestYear = w?.year ?? dqCov?.year_max ?? 2025;
+  const yearMin = dqCov?.year_min ?? 1985;
+  const totalCountries = dqCov?.country_count ?? 209;
+  const totalAreas = dqCov?.area_count ?? 224;
+  const totalRows = dqCov?.row_count ?? 104169;
 
   const hudSlides = useMemo(() => {
     const cleanShare = k?.clean_share_pct ?? 42.1;
@@ -151,7 +142,7 @@ export default function HomeView({ onNavigate }) {
     return [
       {
         num: "01",
-        label: "Clean Share · World 2025*",
+        label: `Clean Share · World ${latestYear}*`,
         value: formatPct(cleanShare, 1),
         pct: Math.max(0, Math.min(100, cleanShare)),
         sub:
@@ -174,10 +165,10 @@ export default function HomeView({ onNavigate }) {
         value: `${formatNumber(intensity, 0)} g`,
         pct: Math.max(0, Math.min(100, (intensity / 1000) * 100)),
         sub: "gCO₂e / kWh (modelled)",
-        detail: `Provisional · ${countryCount}/209 countries`,
+        detail: `Provisional · ${countryCount}/${totalCountries} countries`,
       },
     ];
-  }, [k, countryCount]);
+  }, [k, countryCount, latestYear, totalCountries]);
 
   const currentHud = hudSlides[activeSlide] || hudSlides[0];
   const ringRadius = 28;
@@ -216,7 +207,8 @@ export default function HomeView({ onNavigate }) {
 
             <p className="hero-cinematic-lead">
               An independent analytics explorer built on Ember&apos;s Yearly Electricity Data
-              (1985–2025, 104,169 rows, 224 geographies), pairing transparent charts with{" "}
+              ({yearMin}–{latestYear}, {formatNumber(totalRows, 0)} rows,{" "}
+              {formatNumber(totalAreas, 0)} geographies), pairing transparent charts with{" "}
               <strong>20 diagnostic checks</strong> and{" "}
               <strong>20 interactive transition questions</strong>.
             </p>
@@ -284,7 +276,7 @@ export default function HomeView({ onNavigate }) {
                 <strong className="num">
                   {k ? `${formatNumber(k.total_generation_twh, 0)} TWh` : "—"}
                 </strong>
-                <span>Total Generation (2025*)</span>
+                <span>Total Generation ({latestYear}*)</span>
               </div>
               <div className="hero-bento-stat">
                 <strong className="num">
@@ -311,7 +303,7 @@ export default function HomeView({ onNavigate }) {
                 <strong className="num">
                   {solarSnap ? `${formatNumber(solarSnap.generation_twh, 0)} TWh` : "—"}
                 </strong>
-                <span>Total Generation (2025*)</span>
+                <span>Total Generation ({latestYear}*)</span>
               </div>
               <div className="hero-bento-stat">
                 <strong className="num">
@@ -338,7 +330,7 @@ export default function HomeView({ onNavigate }) {
                 <strong className="num">
                   {windSnap ? `${formatNumber(windSnap.generation_twh, 0)} TWh` : "—"}
                 </strong>
-                <span>Total Generation (2025*)</span>
+                <span>Total Generation ({latestYear}*)</span>
               </div>
               <div className="hero-bento-stat">
                 <strong className="num">
@@ -384,7 +376,7 @@ export default function HomeView({ onNavigate }) {
 
         {/* Bottom Attribution Bar */}
         <div className="hero-bottom-bar hero-bottom-bar--minimal">
-          <span className="hero-micro-note">Independent · CC BY 4.0 · *2025 provisional</span>
+          <span className="hero-micro-note">Independent · CC BY 4.0 · *{latestYear} provisional</span>
           <span className="hero-dev-credit">
             Developed by <strong>Godwill Okwuchukwu Tochukwu</strong>
           </span>

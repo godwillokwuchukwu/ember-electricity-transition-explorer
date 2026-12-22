@@ -21,6 +21,13 @@ def _resolve_path(raw: str, repo_root: Path) -> Path:
     return p if p.is_absolute() else (repo_root / p).resolve()
 
 
+def _parse_bool_env(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 class Settings(BaseModel):
     """Runtime settings for ingestion, validation, and API configuration."""
 
@@ -30,6 +37,13 @@ class Settings(BaseModel):
     ember_download_date: str = "2026-12-21"
     cache_dir: Path
     report_dir: Path
+    live_sync_dir: Path = Field(default_factory=lambda: get_repo_root() / "data" / "live_sync")
+    ember_api_key: str | None = Field(default=None, repr=False)
+    ember_api_base_url: str = "https://api.ember-energy.org/v1"
+    auto_sync_enabled: bool = True
+    auto_sync_interval_hours: int = 24
+    auto_detect_years: bool = True
+    use_live_synced_csv: bool = True
     latest_reported_year: int = 2024
     provisional_year: int = 2025
     cors_origins: list[str] = Field(
@@ -59,13 +73,23 @@ def get_settings() -> Settings:
     csv_raw = os.getenv("EMBER_CSV_PATH", "./data/release_generation_yearly_global.csv")
     cache_raw = os.getenv("EMBER_CACHE_DIR", "./data/cache")
     report_raw = os.getenv("EMBER_REPORT_DIR", "./data/reports")
+    live_sync_raw = os.getenv("EMBER_LIVE_SYNC_DIR", "./data/live_sync")
     cors_raw = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    api_key_raw = os.getenv("EMBER_API_KEY", "").strip()
+    api_base_raw = os.getenv("EMBER_API_BASE_URL", "https://api.ember-energy.org/v1").strip()
 
     return Settings(
         ember_csv_path=_resolve_path(csv_raw, repo_root),
         ember_download_date=os.getenv("EMBER_DOWNLOAD_DATE", "2026-12-21"),
         cache_dir=_resolve_path(cache_raw, repo_root),
         report_dir=_resolve_path(report_raw, repo_root),
+        live_sync_dir=_resolve_path(live_sync_raw, repo_root),
+        ember_api_key=api_key_raw or None,
+        ember_api_base_url=api_base_raw.rstrip("/"),
+        auto_sync_enabled=_parse_bool_env("EMBER_AUTO_SYNC_ENABLED", True),
+        auto_sync_interval_hours=max(1, int(os.getenv("EMBER_AUTO_SYNC_INTERVAL_HOURS", "24"))),
+        auto_detect_years=_parse_bool_env("EMBER_AUTO_DETECT_YEARS", True),
+        use_live_synced_csv=_parse_bool_env("EMBER_USE_LIVE_SYNCED_CSV", True),
         latest_reported_year=int(os.getenv("EMBER_LATEST_REPORTED_YEAR", "2024")),
         provisional_year=int(os.getenv("EMBER_PROVISIONAL_YEAR", "2025")),
         cors_origins=[origin.strip() for origin in cors_raw.split(",") if origin.strip()],

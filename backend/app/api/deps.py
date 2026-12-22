@@ -14,5 +14,8 @@ def get_repository(request: Request) -> EmberRepository:
 
 
 def get_app_settings(request: Request) -> Settings:
-    """Return the app-scoped Settings instance."""
+    """Return effective Settings adjusted dynamically for the latest loaded dataset year."""
+    repo = request.app.state.repository
+    if repo is not None and hasattr(repo, "get_effective_settings"):
+        return repo.get_effective_settings()
     return request.app.state.settings

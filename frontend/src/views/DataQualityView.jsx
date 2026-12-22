@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -12,7 +12,13 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { fetchDataQuality, fetchIssueDetail, getExtractDownloadUrl } from "../api/client";
+import {
+  fetchDataQuality,
+  fetchIssueDetail,
+  fetchSyncStatus,
+  getExtractDownloadUrl,
+  postSyncRefresh,
+} from "../api/client";
 import { formatBytes, formatNumber } from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
 import ChartExplainer from "../components/ChartExplainer";
@@ -226,14 +232,47 @@ function IssueDiagnosticPanel({ issueNumber, onSelectIssue, onClose }) {
   );
 }
 
-export default function DataQualityView() {
+export default function DataQualityView({ onDataSynced } = {}) {
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [extractScope, setExtractScope] = useState("countries");
   const [extractYear, setExtractYear] = useState(2024);
+  const [extractYearInitialized, setExtractYearInitialized] = useState(false);
   const [selectedIssue, setSelectedIssue] = useState(1);
+  const [syncing, setSyncing] = useState(false);
+  const [syncActionError, setSyncActionError] = useState(null);
+  const [syncOverride, setSyncOverride] = useState(null);
 
   const { data, loading, error, refetch } = useApiQuery((signal) => fetchDataQuality(signal), []);
+  const syncQuery = useApiQuery((signal) => fetchSyncStatus(signal), []);
+
+  const syncInfo = syncOverride || syncQuery.data;
+
+  useEffect(() => {
+    const covYearMax = data?.validation?.coverage?.year_max;
+    if (!extractYearInitialized && typeof covYearMax === "number") {
+      setExtractYear(covYearMax - 1);
+      setExtractYearInitialized(true);
+    }
+  }, [data, extractYearInitialized]);
+
+  const handleSyncNow = async () => {
+    setSyncing(true);
+    setSyncActionError(null);
+    try {
+      const updated = await postSyncRefresh();
+      setSyncOverride(updated);
+      refetch();
+      syncQuery.refetch();
+      if (updated.status === "synced") {
+        onDataSynced?.();
+      }
+    } catch (err) {
+      setSyncActionError(err?.message || "Sync failed.");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const filteredIssues = useMemo(() => {
     const items = data?.validation?.issues_register || [];
@@ -261,6 +300,18 @@ export default function DataQualityView() {
   const cov = val.coverage;
   const yoy = val.yoy_reconciliation;
 
+  const SYNC_STATUS_BADGE = {
+    synced: { cls: "badge-ok", label: "Synced" },
+    up_to_date: { cls: "badge-ok", label: "Up to date" },
+    idle: { cls: "badge-info", label: "Ready" },
+    not_configured: { cls: "badge-warn", label: "Key not configured" },
+    error: { cls: "badge-danger", label: "Sync error" },
+  };
+  const syncBadge = SYNC_STATUS_BADGE[syncInfo?.status] || {
+    cls: "badge-muted",
+    label: syncQuery.loading ? "Checking…" : "Unavailable",
+  };
+
   return (
     <section aria-labelledby="dq-heading">
       <div className="view-header">
@@ -283,6 +334,77 @@ export default function DataQualityView() {
           Methodology PDF
         </a>{" "}
         · Licence: <strong>{val.license}</strong>
+      </div>
+
+      {/* Live Ember Data API Sync */}
+      <div className="card" style={{ marginBottom: "18px" }} role="region" aria-label="Live Ember API sync status">
+        <div className="chart-header">
+          <div>
+            <h3 className="card-title">
+              Live Ember API Sync{" "}
+              <span className={`badge ${syncBadge.cls}`} style={{ verticalAlign: "middle", marginLeft: "6px" }}>
+                {syncBadge.label}
+              </span>
+            </h3>
+            <p className="card-subtitle" style={{ marginBottom: 0 }}>
+              {syncInfo?.auto_sync_enabled
+                ? `Automatically checks Ember's live API on startup and every ${syncInfo.interval_hours}h so new annual releases (such as ${cov.year_max + 1}+) ingest automatically.`
+                : "Manual sync mode enabled. Trigger a check below to fetch newly published years from Ember."}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleSyncNow}
+            disabled={syncing}
+          >
+            {syncing ? "Syncing…" : "Sync with Ember API Now"}
+          </button>
+        </div>
+
+        {syncActionError ? (
+          <div className="banner banner-warn" role="alert" style={{ marginTop: "10px" }}>
+            <strong>Sync request failed:</strong> {syncActionError}
+          </div>
+        ) : null}
+
+        {syncInfo?.last_error ? (
+          <div className="banner banner-warn" role="note" style={{ marginTop: "10px" }}>
+            <strong>Last sync note:</strong> {syncInfo.last_error}
+          </div>
+        ) : null}
+
+        {syncInfo ? (
+          <div className="secondary-kpi-grid" style={{ marginTop: "12px", marginBottom: 0 }}>
+            <div className="diag-box">
+              <h4>Local dataset years</h4>
+              <p className="num">
+                {syncInfo.local_year_min ?? cov.year_min}–{syncInfo.local_year_max ?? cov.year_max}
+                {syncInfo.using_synced_dataset ? " (live overlay active)" : " (baseline CSV)"}
+              </p>
+            </div>
+            <div className="diag-box">
+              <h4>Ember API latest year</h4>
+              <p className="num">
+                {syncInfo.api_latest_year ?? "Not checked yet"}
+                {syncInfo.api_available_years?.length
+                  ? ` (${syncInfo.api_available_years.length} years)`
+                  : ""}
+              </p>
+            </div>
+            <div className="diag-box">
+              <h4>Last checked (UTC)</h4>
+              <p className="num">{syncInfo.last_checked_utc || "—"}</p>
+            </div>
+            <div className="diag-box">
+              <h4>Last sync changes</h4>
+              <p className="num">
+                +{syncInfo.rows_added} added · {syncInfo.rows_updated} updated
+                {syncInfo.last_synced_utc ? ` · ${syncInfo.last_synced_utc}` : ""}
+              </p>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* Provenance & counts */}
@@ -367,14 +489,14 @@ export default function DataQualityView() {
         <h3 className="card-title">Coverage heatmap (year × electricity source)</h3>
         <p className="card-subtitle">
           Hover or focus any cell to inspect how many areas report that source in that year. Notice
-          the sharp jump in 2000 and the partial coverage cliff in 2025.
+          the sharp jump in 2000 and the partial coverage cliff in {cov.year_max}.
         </p>
         <CoverageHeatmap sourcesPerYear={cov.sources_per_year} sources={data.source_dimension} />
         <ChartExplainer
-          measures="Count of distinct countries and regions reporting each of the 17 electricity sources per calendar year (1985–2025)."
+          measures={`Count of distinct countries and regions reporting each of the 17 electricity sources per calendar year (${cov.year_min}–${cov.year_max}).`}
           solves="Makes panel-coverage cliffs visible immediately so analysts never confuse new countries joining the file with real electricity growth."
           shows={`Spans ${cov.year_min}–${cov.year_max} across ${cov.area_count} areas (${cov.country_count} countries, ${cov.region_count} regions).`}
-          watchOuts="Darker cells mean fuller coverage; pale cells pre-2000 and in 2025 signal incomplete panels where fixed-panel mode should be used."
+          watchOuts={`Darker cells mean fuller coverage; pale cells pre-2000 and in ${cov.year_max} signal incomplete panels where fixed-panel mode should be used.`}
         />
       </div>
 

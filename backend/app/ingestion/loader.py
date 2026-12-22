@@ -348,7 +348,17 @@ def load_ember_csv(
     duplicate_key_rows = df.loc[dup_mask].copy()
 
     # Add derived analytical and data-quality columns (*_derived)
-    df = _add_derived_columns(df, cfg)
+    eff_cfg = cfg
+    if cfg.auto_detect_years and len(df) > 0:
+        data_max_year = int(df["year"].max())
+        if data_max_year > cfg.provisional_year:
+            eff_cfg = cfg.model_copy(
+                update={
+                    "provisional_year": data_max_year,
+                    "latest_reported_year": data_max_year - 1,
+                }
+            )
+    df = _add_derived_columns(df, eff_cfg)
 
     return EmberDataset(
         df=df,

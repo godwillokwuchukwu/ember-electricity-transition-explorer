@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 
 from app.config import Settings
 from app.forecasting import run_forecast_pipeline
-from app.ingestion import EmberRepository
+from app.ingestion import (
+    EmberRepository,
+    SyncStatus,
+    build_sync_status_response,
+    sync_with_ember_api,
+)
 from app.schemas import (
     AskDataRequest,
     AskDataResponse,
@@ -67,6 +73,46 @@ def _split_csv_param(raw: str | None) -> list[str] | None:
 def health_check(repo: RepoDep) -> HealthResponse:
     """Check service health and confirm the curated Ember dataset is loaded."""
     return get_health(repo)
+
+
+@router.get("/sync/status", response_model=SyncStatus, tags=["system"])
+def sync_status(repo: RepoDep, request: Request) -> SyncStatus:
+    """Return live Ember Data API synchronization status (never exposes API keys)."""
+    df = repo.get_dataframe()
+    year_min = int(df["year"].min()) if len(df) else None
+    year_max = int(df["year"].max()) if len(df) else None
+    base_settings: Settings = request.app.state.settings
+    return build_sync_status_response(
+        base_settings,
+        local_year_min=year_min,
+        local_year_max=year_max,
+    )
+
+
+@router.post("/sync/refresh", response_model=SyncStatus, tags=["system"])
+async def sync_refresh(
+    repo: RepoDep,
+    request: Request,
+    force: bool = Query(
+        default=False,
+        description="When true, rewrite the synced overlay CSV even if no values changed.",
+    ),
+) -> SyncStatus:
+    """Trigger an immediate sync with the live Ember Data API and hot-reload the dataset."""
+    base_settings: Settings = request.app.state.settings
+    sync_lock: asyncio.Lock = request.app.state.sync_lock
+    async with sync_lock:
+        status = await asyncio.to_thread(sync_with_ember_api, base_settings, force=force)
+        if (status.status == "synced" or force) and hasattr(repo, "reload"):
+            await asyncio.to_thread(repo.reload)
+    df = repo.get_dataframe()
+    year_min = int(df["year"].min()) if len(df) else None
+    year_max = int(df["year"].max()) if len(df) else None
+    return build_sync_status_response(
+        base_settings,
+        local_year_min=year_min,
+        local_year_max=year_max,
+    )
 
 
 @router.get("/metadata", response_model=MetadataResponse, tags=["metadata"])
@@ -149,7 +195,10 @@ def timeseries(
 def rankings(
     repo: RepoDep,
     settings: SettingsDep,
-    year: int = Query(default=2024, description="Target year for ranking."),
+    year: int | None = Query(
+        default=None,
+        description="Target year for ranking (defaults to latest reported year).",
+    ),
     source: str = Query(default="Total generation", description="Single Electricity source label."),
     metric: str = Query(default="generation_twh", description="Metric to rank by."),
     area_scope: Literal["countries", "regions"] = Query(
@@ -184,7 +233,7 @@ def rankings(
     return get_rankings(
         repo,
         settings,
-        year=year,
+        year=year if year is not None else settings.latest_reported_year,
         source=source,
         metric=metric,
         area_scope=area_scope,
@@ -248,14 +297,19 @@ def data_quality_issue_detail(
 @router.get("/data-quality/extract", tags=["data-quality"])
 def data_quality_extract(
     repo: RepoDep,
+    settings: SettingsDep,
     area_scope: Literal["countries", "regions"] = Query(
         default="countries",
         description="Scope to export ('countries' or 'regions').",
     ),
-    year: int = Query(default=2024, description="Single year to export."),
+    year: int | None = Query(
+        default=None,
+        description="Single year to export (defaults to latest reported year).",
+    ),
 ) -> Response:
     """Download a documented single-year, single-scope curated CSV extract."""
-    filename, csv_text = build_documented_extract_csv(repo, area_scope=area_scope, year=year)
+    target_year = year if year is not None else settings.latest_reported_year
+    filename, csv_text = build_documented_extract_csv(repo, area_scope=area_scope, year=target_year)
     return Response(
         content=csv_text,
         media_type="text/csv; charset=utf-8",

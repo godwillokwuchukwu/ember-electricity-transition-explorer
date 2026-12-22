@@ -375,7 +375,7 @@ export default function OverviewView({ filters }) {
               shows={
                 `${data.area} in ${data.year}: Total generation ${formatNumber(data.kpis.total_generation_twh, 1)} TWh, Clean ${formatNumber(data.kpis.clean_share_pct, 1)}%, Fossil ${formatNumber(data.kpis.fossil_share_pct, 1)}%, Intensity ${formatNumber(data.kpis.emissions_intensity_gco2e_per_kwh, 0)} gCO2e/kWh.`
               }
-              watchOuts="Clean = Renewables + Nuclear (includes Bioenergy). Years before 2000 have sparse coverage, and 2025 is provisional and partly estimated."
+              watchOuts={`Clean = Renewables + Nuclear (includes Bioenergy). Years before 2000 have sparse coverage, and ${data.coverage.provisional_year} is provisional and partly estimated.`}
             />
 
             <AccessibleDataTable
