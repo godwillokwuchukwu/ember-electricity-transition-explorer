@@ -4,6 +4,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import Layout, { NAV_ITEMS } from "./components/Layout";
 import { ErrorState, LoadingState } from "./components/StateBlocks";
 import { useApiQuery } from "./hooks/useApiQuery";
+import AboutEmberView from "./views/AboutEmberView";
 import AskDataView from "./views/AskDataView";
 import CapacityView from "./views/CapacityView";
 import DataQualityView from "./views/DataQualityView";
@@ -46,6 +47,9 @@ export default function App() {
   const renderView = () => {
     if (activeView === "home") {
       return <HomeView onNavigate={handleSelectView} />;
+    }
+    if (activeView === "about") {
+      return <AboutEmberView onNavigate={handleSelectView} />;
     }
     if (activeView === "quality") {
       return <DataQualityView />;

@@ -14,6 +14,7 @@ import * as api from "../src/api/client";
 import ChartExplainer from "../src/components/ChartExplainer";
 import ElectricityFlow3D from "../src/components/ElectricityFlow3D";
 import HeroTurbine3D from "../src/components/HeroTurbine3D";
+import AboutEmberView from "../src/views/AboutEmberView";
 import DataQualityView from "../src/views/DataQualityView";
 import HomeView from "../src/views/HomeView";
 
@@ -60,7 +61,7 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
     ).toBeInTheDocument();
   });
 
-  it("HomeView renders dark cinematic hero, rotating turbine layer, HUD slides, and Ember pillars", async () => {
+  it("HomeView renders clean full-viewport hero with turbine, HUD slides, and clickable nav buttons", async () => {
     const user = userEvent.setup();
     api.fetchOverview.mockResolvedValue({
       kpis: {
@@ -89,13 +90,9 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
     expect(
       screen.getByRole("img", { name: /Moody twilight mountain horizon/i })
     ).toHaveAttribute("src", "/images/ember-hero-horizon.jpg");
-    expect(screen.getByRole("img", { name: /editorial illustration/i })).toHaveAttribute(
-      "src",
-      "/images/ember-transition-hero.jpg"
-    );
     await waitFor(() => expect(screen.getAllByText(/31,985 TWh/i).length).toBeGreaterThanOrEqual(1));
-    expect(screen.getByText(/About Ember & how they operate/i)).toBeInTheDocument();
-    expect(screen.getByText(/Grids, Batteries & Clean Flexibility/i)).toBeInTheDocument();
+    // Home stays strictly clean & full-screen — detailed Ember pillars moved to AboutEmberView
+    expect(screen.queryByText(/About Ember & how they operate/i)).not.toBeInTheDocument();
 
     // Verify HUD slide switcher updates telemetry readout
     expect(screen.getByText(/Clean Share · World 2025\*/i)).toBeInTheDocument();
@@ -104,6 +101,39 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
     expect(screen.getByText("17.5%")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Slide 03/i }));
     expect(screen.getByText("459 g")).toBeInTheDocument();
+
+    // Verify bottom-bar navigation buttons route cleanly
+    await user.click(screen.getByRole("button", { name: /20 Diagnostic Checks/i }));
+    expect(onNavigate).toHaveBeenCalledWith("quality");
+    await user.click(screen.getByRole("button", { name: /20 Transition Questions/i }));
+    expect(onNavigate).toHaveBeenCalledWith("ask");
+    await user.click(screen.getAllByRole("button", { name: /^About Ember$/i })[0]);
+    expect(onNavigate).toHaveBeenCalledWith("about");
+  });
+
+  it("AboutEmberView renders Ember mission, editorial illustration, live KPIs, and pillars", async () => {
+    api.fetchOverview.mockResolvedValue({
+      kpis: {
+        total_generation_twh: 31984.5,
+        renewables_share_pct: 33.7,
+        coal_share_pct: 33.1,
+        solar_share_pct: 9.0,
+        wind_share_pct: 8.5,
+        clean_share_pct: 42.1,
+        fossil_share_pct: 57.9,
+        emissions_intensity_gco2e_per_kwh: 459,
+      },
+      fixed_panel_summary: { country_count: 95 },
+    });
+
+    render(<AboutEmberView onNavigate={vi.fn()} />);
+    expect(screen.getByText(/About Ember & How They Operate/i)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /editorial illustration/i })).toHaveAttribute(
+      "src",
+      "/images/ember-transition-hero.jpg"
+    );
+    await waitFor(() => expect(screen.getByText(/31,985 TWh/i)).toBeInTheDocument());
+    expect(screen.getByText(/Grids, Batteries & Clean Flexibility/i)).toBeInTheDocument();
   });
 
   it("DataQualityView opens clickable full diagnosis panel for an issue", async () => {
