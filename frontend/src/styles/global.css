@@ -1102,6 +1102,11 @@ a:hover {
   font-family: var(--font-mono);
 }
 
+.hero-bottom-bar--minimal {
+  justify-content: space-between;
+  align-items: center;
+}
+
 .hero-credit-group {
   display: flex;
   flex-direction: column;

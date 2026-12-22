@@ -101,7 +101,7 @@ function TrendSparkline({ trend }) {
   );
 }
 
-export default function HomeView({ onNavigate }) {
+export default function HomeView() {
   const [activeSlide, setActiveSlide] = useState(0);
 
   useEffect(() => {
@@ -206,40 +206,6 @@ export default function HomeView({ onNavigate }) {
               <strong>20 interactive transition questions</strong>.
             </p>
 
-            <div className="hero-cinematic-actions">
-              <button
-                type="button"
-                className="hero-btn-glow"
-                onClick={() => onNavigate("overview")}
-              >
-                <span className="hero-btn-icon" aria-hidden="true">
-                  →
-                </span>
-                Explore Overview
-              </button>
-              <button
-                type="button"
-                className="hero-btn-glass"
-                onClick={() => onNavigate("about")}
-              >
-                About Ember
-              </button>
-              <button
-                type="button"
-                className="hero-btn-glass"
-                onClick={() => onNavigate("quality")}
-              >
-                20-Problem Diagnosis
-              </button>
-              <button
-                type="button"
-                className="hero-btn-glass"
-                onClick={() => onNavigate("ask")}
-              >
-                Ask 20 Questions
-              </button>
-            </div>
-
             {/* Glassmorphism Live Generation Trend Card */}
             <div className="hero-glass-chart" role="region" aria-label="World generation trend">
               <div className="hero-glass-chart-head">
@@ -309,45 +275,12 @@ export default function HomeView({ onNavigate }) {
           </div>
         </div>
 
-        {/* Bottom Interactive Button Bar */}
-        <div className="hero-bottom-bar">
-          <div className="hero-bottom-links" role="group" aria-label="Quick page navigation">
-            <button
-              type="button"
-              className="hero-bottom-btn"
-              onClick={() => onNavigate("overview")}
-            >
-              <strong>104,169</strong> Verified Rows
-            </button>
-            <button
-              type="button"
-              className="hero-bottom-btn"
-              onClick={() => onNavigate("quality")}
-            >
-              <strong>20</strong> Diagnostic Checks
-            </button>
-            <button
-              type="button"
-              className="hero-bottom-btn"
-              onClick={() => onNavigate("ask")}
-            >
-              <strong>20</strong> Transition Questions
-            </button>
-            <button
-              type="button"
-              className="hero-bottom-btn"
-              onClick={() => onNavigate("forecast")}
-            >
-              Forecast Lab
-            </button>
-          </div>
-
-          <div className="hero-credit-group">
-            <span className="hero-dev-credit">
-              Developed by <strong>Godwill Okwuchukwu Tochukwu</strong>
-            </span>
-            <span className="hero-micro-note">Independent · CC BY 4.0 · *2025 provisional</span>
-          </div>
+        {/* Bottom Attribution Bar */}
+        <div className="hero-bottom-bar hero-bottom-bar--minimal">
+          <span className="hero-micro-note">Independent · CC BY 4.0 · *2025 provisional</span>
+          <span className="hero-dev-credit">
+            Developed by <strong>Godwill Okwuchukwu Tochukwu</strong>
+          </span>
         </div>
       </div>
     </section>

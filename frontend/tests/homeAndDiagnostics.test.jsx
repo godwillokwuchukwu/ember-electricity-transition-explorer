@@ -61,8 +61,7 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
     ).toBeInTheDocument();
   });
 
-  it("HomeView renders clean full-viewport hero with auto-rotating HUD and developer credit", async () => {
-    const user = userEvent.setup();
+  it("HomeView renders clean full-viewport hero without extra button strips and shows developer credit", async () => {
     api.fetchOverview.mockResolvedValue({
       kpis: {
         total_generation_twh: 31984.5,
@@ -84,31 +83,32 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
       fixed_panel_summary: { country_count: 95 },
     });
 
-    const onNavigate = vi.fn();
-    render(<HomeView onNavigate={onNavigate} />);
+    render(<HomeView />);
     expect(screen.getByText(/Global Electricity\./i)).toBeInTheDocument();
     expect(
       screen.getByRole("img", { name: /Moody twilight mountain horizon/i })
     ).toHaveAttribute("src", "/images/ember-hero-horizon.jpg");
     await waitFor(() => expect(screen.getAllByText(/31,985 TWh/i).length).toBeGreaterThanOrEqual(1));
 
-    // Pause button and manual 01/02/03 slide controls removed
-    expect(screen.queryByRole("button", { name: /Pause 3D/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Slide 02/i })).not.toBeInTheDocument();
+    // Removed CTA and bottom button strips + manual pause/slide controls
+    for (const label of [
+      /Explore Overview/i,
+      /^About Ember$/i,
+      /20-Problem Diagnosis/i,
+      /Ask 20 Questions/i,
+      /104,169 Verified Rows/i,
+      /20 Diagnostic Checks/i,
+      /20 Transition Questions/i,
+      /Forecast Lab/i,
+      /Pause 3D/i,
+      /Slide 02/i,
+    ]) {
+      expect(screen.queryByRole("button", { name: label })).not.toBeInTheDocument();
+    }
 
-    // About Ember is not duplicated in the bottom bar (only hero CTA inside HomeView)
-    expect(screen.getAllByRole("button", { name: /^About Ember$/i })).toHaveLength(1);
-
-    // Developer credit displayed at bottom
+    // Attribution bar displayed cleanly at bottom
     expect(screen.getByText(/Godwill Okwuchukwu Tochukwu/i)).toBeInTheDocument();
-
-    // Verify bottom-bar navigation buttons route cleanly
-    await user.click(screen.getByRole("button", { name: /20 Diagnostic Checks/i }));
-    expect(onNavigate).toHaveBeenCalledWith("quality");
-    await user.click(screen.getByRole("button", { name: /20 Transition Questions/i }));
-    expect(onNavigate).toHaveBeenCalledWith("ask");
-    await user.click(screen.getByRole("button", { name: /^About Ember$/i }));
-    expect(onNavigate).toHaveBeenCalledWith("about");
+    expect(screen.getByText(/Independent · CC BY 4\.0/i)).toBeInTheDocument();
   });
 
   it("HomeView auto-rotates HUD telemetry slides on interval", async () => {
