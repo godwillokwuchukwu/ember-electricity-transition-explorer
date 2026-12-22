@@ -28,102 +28,54 @@ export default function Layout({ activeView, onSelectView, metadata, children })
         Skip to main content
       </a>
 
-      <header className={`site-header${isHome ? " site-header--overlay" : ""}`}>
+      <header className={`site-header site-header--unified${isHome ? " site-header--overlay" : ""}`}>
         <div className="header-inner">
-          {isHome ? (
-            <>
-              <div className="overlay-brand-row">
+          <div className="overlay-brand-row">
+            <button
+              type="button"
+              className="overlay-brand-btn"
+              onClick={() => handleSelect("home")}
+            >
+              <span className="overlay-brand-dot" aria-hidden="true" />
+              <span>{isHome ? "Ember Explorer" : "Ember Electricity Transition Explorer"}</span>
+            </button>
+            <div className="overlay-mobile-actions">
+              <span className="overlay-cc-pill">CC BY 4.0</span>
+              <button
+                type="button"
+                className="nav-toggle overlay-nav-toggle"
+                aria-expanded={menuOpen}
+                aria-controls="primary-navigation"
+                onClick={() => setMenuOpen((open) => !open)}
+              >
+                {menuOpen ? "Close" : "Menu"}
+              </button>
+            </div>
+          </div>
+
+          <nav
+            id="primary-navigation"
+            aria-label="Primary views"
+            className={`primary-nav${menuOpen ? " open" : ""}`}
+          >
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeView === item.id;
+              return (
                 <button
+                  key={item.id}
                   type="button"
-                  className="overlay-brand-btn"
-                  onClick={() => handleSelect("home")}
+                  className="nav-tab"
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => handleSelect(item.id)}
                 >
-                  <span className="overlay-brand-dot" aria-hidden="true" />
-                  <span>Ember Explorer</span>
+                  <span>{item.label}</span>
+                  {item.phase ? <span className="nav-soon-dot">{item.phase}</span> : null}
                 </button>
-                <div className="overlay-mobile-actions">
-                  <span className="overlay-cc-pill">CC BY 4.0</span>
-                  <button
-                    type="button"
-                    className="nav-toggle overlay-nav-toggle"
-                    aria-expanded={menuOpen}
-                    aria-controls="primary-navigation"
-                    onClick={() => setMenuOpen((open) => !open)}
-                  >
-                    {menuOpen ? "Close" : "Menu"}
-                  </button>
-                </div>
-              </div>
+              );
+            })}
+          </nav>
 
-              <nav
-                id="primary-navigation"
-                aria-label="Primary views"
-                className={`primary-nav${menuOpen ? " open" : ""}`}
-              >
-                {NAV_ITEMS.map((item) => {
-                  const isActive = activeView === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="nav-tab"
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => handleSelect(item.id)}
-                    >
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-
-              <span className="overlay-cc-pill overlay-cc-desktop">CC BY 4.0</span>
-            </>
-          ) : (
-            <>
-              <div className="brand-row">
-                <div>
-                  <h1 className="brand-title">Ember Electricity Transition Explorer</h1>
-                  <p className="brand-subtitle">
-                    Independent, data-quality-first exploration of yearly electricity data
-                  </p>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span className="badge badge-accent">CC BY 4.0 · Ember Data</span>
-                  <button
-                    type="button"
-                    className="nav-toggle"
-                    aria-expanded={menuOpen}
-                    aria-controls="primary-navigation"
-                    onClick={() => setMenuOpen((open) => !open)}
-                  >
-                    {menuOpen ? "Close" : "Menu"}
-                  </button>
-                </div>
-              </div>
-
-              <nav
-                id="primary-navigation"
-                aria-label="Primary views"
-                className={`primary-nav${menuOpen ? " open" : ""}`}
-              >
-                {NAV_ITEMS.map((item) => {
-                  const isActive = activeView === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="nav-tab"
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => handleSelect(item.id)}
-                    >
-                      <span>{item.label}</span>
-                      {item.phase ? <span className="nav-soon-dot">{item.phase}</span> : null}
-                    </button>
-                  );
-                })}
-              </nav>
-            </>
-          )}
+          <span className="overlay-cc-pill overlay-cc-desktop">CC BY 4.0</span>
         </div>
       </header>
 

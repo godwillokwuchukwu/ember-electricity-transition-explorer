@@ -84,11 +84,15 @@ describe("States and accessibility primitives", () => {
   it("supports keyboard navigation across Layout tabs and marks aria-current", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    render(
+    const { rerender } = render(
       <Layout activeView="overview" onSelectView={onSelect} metadata={null}>
         <div>Body</div>
       </Layout>
     );
+
+    expect(
+      screen.getByRole("button", { name: /Ember Electricity Transition Explorer/i })
+    ).toBeInTheDocument();
 
     const overviewBtn = screen.getByRole("button", { name: "Overview" });
     expect(overviewBtn).toHaveAttribute("aria-current", "page");
@@ -97,5 +101,12 @@ describe("States and accessibility primitives", () => {
     qualityBtn.focus();
     await user.keyboard("{Enter}");
     expect(onSelect).toHaveBeenCalledWith("quality");
+
+    rerender(
+      <Layout activeView="home" onSelectView={onSelect} metadata={null}>
+        <div>Home body</div>
+      </Layout>
+    );
+    expect(screen.getByRole("button", { name: /^Ember Explorer$/i })).toBeInTheDocument();
   });
 });
