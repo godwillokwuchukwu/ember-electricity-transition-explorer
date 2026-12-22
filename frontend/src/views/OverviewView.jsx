@@ -26,17 +26,25 @@ export default function OverviewView({ filters }) {
   const [fixedPanel, setFixedPanel] = useState(true);
   const [chartMode, setChartMode] = useState("shares");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
   const filterMenuRef = useRef(null);
+  const noteMenuRef = useRef(null);
 
   useEffect(() => {
-    if (!filtersOpen) return undefined;
+    if (!filtersOpen && !noteOpen) return undefined;
     const onMouseDown = (event) => {
-      if (filterMenuRef.current && !filterMenuRef.current.contains(event.target)) {
+      if (filtersOpen && filterMenuRef.current && !filterMenuRef.current.contains(event.target)) {
         setFiltersOpen(false);
+      }
+      if (noteOpen && noteMenuRef.current && !noteMenuRef.current.contains(event.target)) {
+        setNoteOpen(false);
       }
     };
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setFiltersOpen(false);
+      if (event.key === "Escape") {
+        setFiltersOpen(false);
+        setNoteOpen(false);
+      }
     };
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown);
@@ -44,7 +52,7 @@ export default function OverviewView({ filters }) {
       document.removeEventListener("mousedown", onMouseDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [filtersOpen]);
+  }, [filtersOpen, noteOpen]);
 
   const availableYears = useMemo(() => {
     const yrs = filters?.years || [];
@@ -84,23 +92,84 @@ export default function OverviewView({ filters }) {
           Overview
         </h2>
 
-        <div className="filter-dropdown-wrap" ref={filterMenuRef}>
-          <button
-            type="button"
-            className="filter-dropdown-btn"
-            aria-expanded={filtersOpen}
-            aria-controls="overview-filters-panel"
-            onClick={() => setFiltersOpen((open) => !open)}
-          >
-            <span>Filters</span>
-            <span className="filter-dropdown-summary">
-              {area} · {year}
-              {compareYear ? ` vs ${compareYear}` : ""}
-            </span>
-            <span className="filter-dropdown-caret" aria-hidden="true">
-              {filtersOpen ? "▴" : "▾"}
-            </span>
-          </button>
+        <div className="view-header-actions">
+          {data?.coverage ? (
+            <div className="filter-dropdown-wrap" ref={noteMenuRef}>
+              <button
+                type="button"
+                className="filter-dropdown-btn note-dropdown-btn"
+                aria-expanded={noteOpen}
+                aria-controls="overview-note-panel"
+                onClick={() => {
+                  setNoteOpen((open) => !open);
+                  setFiltersOpen(false);
+                }}
+              >
+                {data.coverage.includes_provisional_year ? (
+                  <span className="note-dot" aria-hidden="true" />
+                ) : null}
+                <span>Note</span>
+                <span className="filter-dropdown-caret" aria-hidden="true">
+                  {noteOpen ? "▴" : "▾"}
+                </span>
+              </button>
+
+              {noteOpen ? (
+                <div
+                  id="overview-note-panel"
+                  className="filter-dropdown-panel note-dropdown-panel"
+                  role="region"
+                  aria-label="Coverage and data notes"
+                >
+                  <CoverageBanner
+                    coverage={data.coverage}
+                    label={`${data.area} (${data.year})`}
+                  />
+                  {data.is_tiny_system ? (
+                    <div
+                      className="banner banner-warn"
+                      role="note"
+                      style={{ marginTop: "10px", marginBottom: 0 }}
+                    >
+                      <strong>Tiny system notice:</strong> {data.area} generated under 1 TWh in{" "}
+                      {data.year}. Shares and percentage changes can be strongly affected by rounding
+                      and imports.
+                    </div>
+                  ) : null}
+                  <div className="filter-dropdown-footer" style={{ justifyContent: "flex-end" }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setNoteOpen(false)}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="filter-dropdown-wrap" ref={filterMenuRef}>
+            <button
+              type="button"
+              className="filter-dropdown-btn"
+              aria-expanded={filtersOpen}
+              aria-controls="overview-filters-panel"
+              onClick={() => {
+                setFiltersOpen((open) => !open);
+                setNoteOpen(false);
+              }}
+            >
+              <span>Filters</span>
+              <span className="filter-dropdown-summary">
+                {area} · {year}
+                {compareYear ? ` vs ${compareYear}` : ""}
+              </span>
+              <span className="filter-dropdown-caret" aria-hidden="true">
+                {filtersOpen ? "▴" : "▾"}
+              </span>
+            </button>
 
           {filtersOpen ? (
             <div
@@ -169,6 +238,7 @@ export default function OverviewView({ filters }) {
               </div>
             </div>
           ) : null}
+          </div>
         </div>
       </div>
 
@@ -178,15 +248,6 @@ export default function OverviewView({ filters }) {
 
       {data ? (
         <>
-          <CoverageBanner coverage={data.coverage} label={`${data.area} (${data.year})`} />
-
-          {data.is_tiny_system ? (
-            <div className="banner banner-warn" role="note">
-              <strong>Tiny system notice:</strong> {data.area} generated under 1 TWh in {data.year}.
-              Shares and percentage changes can be strongly affected by rounding and imports.
-            </div>
-          ) : null}
-
           <div className="kpi-grid kpi-grid--six" aria-label="Primary headline KPIs">
             <KpiCard
               label="Total generation"

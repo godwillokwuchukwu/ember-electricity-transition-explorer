@@ -151,8 +151,20 @@ describe("Core views", () => {
       expect(screen.getAllByText(/31,984\.5/).length).toBeGreaterThanOrEqual(1)
     );
     expect(screen.getAllByText(/Clean = Renewables \+ Nuclear/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/2025 is provisional and incomplete/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/95 shared countries/i)).toBeInTheDocument();
+
+    // Note button starts collapsed and reveals the provisional coverage notice when clicked
+    const noteBtn = screen.getByRole("button", { name: /^Note$/i });
+    expect(noteBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/2025 is provisional and incomplete/i)).not.toBeInTheDocument();
+
+    await user.click(noteBtn);
+    expect(noteBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByText(/2025 is provisional and incomplete/i).length).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole("button", { name: /^Close$/i }));
+    expect(noteBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/2025 is provisional and incomplete/i)).not.toBeInTheDocument();
 
     // Filters dropdown starts collapsed, opens on click, and closes on Done
     const filtersBtn = screen.getByRole("button", { name: /Filters/i });

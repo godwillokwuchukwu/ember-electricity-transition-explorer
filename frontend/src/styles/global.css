@@ -2319,6 +2319,40 @@ a:hover {
   flex-wrap: wrap;
 }
 
+.view-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.note-dropdown-btn {
+  border-color: rgba(245, 185, 66, 0.42);
+}
+
+.note-dropdown-btn:hover,
+.note-dropdown-btn[aria-expanded="true"] {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.14);
+}
+
+.note-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.7);
+  flex-shrink: 0;
+}
+
+.note-dropdown-panel {
+  width: min(620px, calc(100vw - 32px));
+}
+
+.note-dropdown-panel .coverage-strip {
+  margin-bottom: 0;
+}
+
 .filter-dropdown-wrap {
   position: relative;
   flex-shrink: 0;
