@@ -15,9 +15,21 @@ import AccessibleDataTable from "../components/AccessibleDataTable";
 import AreaSelect from "../components/AreaSelect";
 import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
-import KpiCard from "../components/KpiCard";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateBlocks";
 import { useApiQuery } from "../hooks/useApiQuery";
+
+function DeltaPill({ value, unit, decimals = 1, label = "YoY" }) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return null;
+  const num = Number(value);
+  const cls = num > 0 ? "pos" : num < 0 ? "neg" : "flat";
+  const arrow = num > 0 ? "▲ " : num < 0 ? "▼ " : "";
+  return (
+    <span className={`ov-delta-pill ${cls} num`}>
+      {arrow}
+      {formatSigned(value, decimals)} {unit} {label}
+    </span>
+  );
+}
 
 export default function OverviewView({ filters }) {
   const [area, setArea] = useState("World");
@@ -247,304 +259,512 @@ export default function OverviewView({ filters }) {
       {!loading && !error && !data ? <EmptyState /> : null}
 
       {data ? (
-        <>
-          <div className="kpi-grid kpi-grid--six" aria-label="Primary headline KPIs">
-            <KpiCard
-              label="Total generation"
-              value={data.kpis.total_generation_twh}
-              unit="TWh"
-              decimals={1}
-              delta={data.kpis.total_generation_yoy_twh}
-              deltaUnit="TWh"
-              definition="From Ember's 'Total generation' row (sum of the 9 fuels)."
-            />
-            <KpiCard
-              label="Clean share"
-              value={data.kpis.clean_share_pct}
-              unit="%"
-              decimals={1}
-              delta={data.kpis.clean_share_yoy_pp}
-              deltaUnit="pp"
-              definition={data.kpis.definitions?.clean_share}
-            />
-            <KpiCard
-              label="Renewables share"
-              value={data.kpis.renewables_share_pct}
-              unit="%"
-              decimals={1}
-              delta={data.kpis.renewables_share_yoy_pp}
-              deltaUnit="pp"
-              definition={data.kpis.definitions?.renewables_share}
-            />
-            <KpiCard
-              label="Fossil share"
-              value={data.kpis.fossil_share_pct}
-              unit="%"
-              decimals={1}
-              delta={data.kpis.fossil_share_yoy_pp}
-              deltaUnit="pp"
-              definition={data.kpis.definitions?.fossil_share}
-            />
-            <KpiCard
-              label="Power emissions"
-              value={data.kpis.emissions_mtco2e}
-              unit="MtCO2e"
-              decimals={1}
-              delta={data.kpis.emissions_yoy_mtco2e}
-              deltaUnit="MtCO2e"
-              definition={data.kpis.definitions?.emissions}
-            />
-            <KpiCard
-              label="Emissions intensity"
-              value={data.kpis.emissions_intensity_gco2e_per_kwh}
-              unit="gCO2e/kWh"
-              decimals={0}
-              definition={data.kpis.definitions?.intensity}
-            />
+        <div className="ov-bento-layout">
+          {/* Left Main Column */}
+          <div className="ov-bento-main">
+            {/* Row 1: 4 Primary KPI Cards */}
+            <div className="ov-kpi-row" aria-label="Primary headline KPIs">
+              <article className="card ov-kpi-card">
+                <div className="ov-kpi-top">
+                  <span className="ov-kpi-label">Clean share</span>
+                </div>
+                <div className="ov-kpi-val-row">
+                  <strong className="ov-kpi-val num">
+                    {formatNumber(data.kpis.clean_share_pct, 1)}
+                  </strong>
+                  <span className="ov-kpi-unit">%</span>
+                </div>
+                <DeltaPill value={data.kpis.clean_share_yoy_pp} unit="pp" />
+                {data.kpis.definitions?.clean_share ? (
+                  <p className="ov-kpi-def">{data.kpis.definitions.clean_share}</p>
+                ) : null}
+              </article>
+
+              <article className="card ov-kpi-card">
+                <div className="ov-kpi-top">
+                  <span className="ov-kpi-label">Renewables share</span>
+                </div>
+                <div className="ov-kpi-val-row">
+                  <strong className="ov-kpi-val num">
+                    {formatNumber(data.kpis.renewables_share_pct, 1)}
+                  </strong>
+                  <span className="ov-kpi-unit">%</span>
+                </div>
+                <DeltaPill value={data.kpis.renewables_share_yoy_pp} unit="pp" />
+                {data.kpis.definitions?.renewables_share ? (
+                  <p className="ov-kpi-def">{data.kpis.definitions.renewables_share}</p>
+                ) : null}
+              </article>
+
+              <article className="card ov-kpi-card">
+                <div className="ov-kpi-top">
+                  <span className="ov-kpi-label">Fossil share</span>
+                </div>
+                <div className="ov-kpi-val-row">
+                  <strong className="ov-kpi-val num">
+                    {formatNumber(data.kpis.fossil_share_pct, 1)}
+                  </strong>
+                  <span className="ov-kpi-unit">%</span>
+                </div>
+                <DeltaPill value={data.kpis.fossil_share_yoy_pp} unit="pp" />
+                {data.kpis.definitions?.fossil_share ? (
+                  <p className="ov-kpi-def">{data.kpis.definitions.fossil_share}</p>
+                ) : null}
+              </article>
+
+              <article className="card ov-kpi-card">
+                <div className="ov-kpi-top">
+                  <span className="ov-kpi-label">Emissions intensity</span>
+                </div>
+                <div className="ov-kpi-val-row">
+                  <strong className="ov-kpi-val num">
+                    {formatNumber(data.kpis.emissions_intensity_gco2e_per_kwh, 0)}
+                  </strong>
+                  <span className="ov-kpi-unit">gCO2e/kWh</span>
+                </div>
+                {data.kpis.definitions?.intensity ? (
+                  <p className="ov-kpi-def">{data.kpis.definitions.intensity}</p>
+                ) : null}
+              </article>
+            </div>
+
+            {/* Row 2: Split Source Breakdown + Historical Trend Chart */}
+            <div className="ov-mid-row">
+              <aside className="card ov-leaders-card" aria-label="Additional context KPIs">
+                <div className="ov-rail-head">
+                  <h3 className="card-title" style={{ margin: 0 }}>
+                    Source breakdown
+                  </h3>
+                  <span className="badge badge-muted num">{data.year}</span>
+                </div>
+
+                {(() => {
+                  const solar = Math.max(0, Number(data.kpis.solar_share_pct) || 0);
+                  const wind = Math.max(0, Number(data.kpis.wind_share_pct) || 0);
+                  const coal = Math.max(0, Number(data.kpis.coal_share_pct) || 0);
+                  const total = solar + wind + coal;
+                  if (total <= 0) return null;
+                  return (
+                    <div className="ov-mix-bar-wrap" aria-hidden="true">
+                      <div className="ov-mix-bar">
+                        <span
+                          className="ov-mix-seg"
+                          style={{
+                            width: `${(coal / total) * 100}%`,
+                            background: SOURCE_COLORS.Coal,
+                          }}
+                        />
+                        <span
+                          className="ov-mix-seg"
+                          style={{
+                            width: `${(solar / total) * 100}%`,
+                            background: SOURCE_COLORS.Solar,
+                          }}
+                        />
+                        <span
+                          className="ov-mix-seg"
+                          style={{
+                            width: `${(wind / total) * 100}%`,
+                            background: SOURCE_COLORS.Wind,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <ul className="ov-leader-list">
+                  <li className="ov-leader-item">
+                    <div className="ov-leader-name">
+                      <span className="swatch" style={{ background: SOURCE_COLORS.Solar }} />
+                      <div>
+                        <strong>Solar share</strong>
+                      </div>
+                    </div>
+                    <span className="ov-leader-val num">
+                      {formatNumber(data.kpis.solar_share_pct, 1)}%
+                    </span>
+                  </li>
+                  <li className="ov-leader-item">
+                    <div className="ov-leader-name">
+                      <span className="swatch" style={{ background: SOURCE_COLORS.Wind }} />
+                      <div>
+                        <strong>Wind share</strong>
+                      </div>
+                    </div>
+                    <span className="ov-leader-val num">
+                      {formatNumber(data.kpis.wind_share_pct, 1)}%
+                    </span>
+                  </li>
+                  <li className="ov-leader-item">
+                    <div className="ov-leader-name">
+                      <span className="swatch" style={{ background: SOURCE_COLORS.Coal }} />
+                      <div>
+                        <strong>Coal share</strong>
+                      </div>
+                    </div>
+                    <span className="ov-leader-val num">
+                      {formatNumber(data.kpis.coal_share_pct, 1)}%
+                    </span>
+                  </li>
+                  <li className="ov-leader-item">
+                    <div className="ov-leader-name">
+                      <span className="swatch" style={{ background: SOURCE_COLORS["Net imports"] }} />
+                      <div>
+                        <strong>Net imports</strong>
+                        <span className="ov-leader-sub">Negative = net exporter.</span>
+                      </div>
+                    </div>
+                    <span className="ov-leader-val num">
+                      {formatNumber(data.kpis.net_imports_twh, 1)}{" "}
+                      <span className="ov-leader-unit">TWh</span>
+                    </span>
+                  </li>
+                  <li className="ov-leader-item">
+                    <div className="ov-leader-name">
+                      <span className="swatch" style={{ background: "#38bdf8" }} />
+                      <div>
+                        <strong>Demand</strong>
+                        <span className="ov-leader-sub">Generation + net imports.</span>
+                      </div>
+                    </div>
+                    <span className="ov-leader-val num">
+                      {formatNumber(data.kpis.demand_twh, 1)}{" "}
+                      <span className="ov-leader-unit">TWh</span>
+                    </span>
+                  </li>
+                </ul>
+              </aside>
+
+              <div className="card ov-chart-card">
+                <div className="chart-header" style={{ alignItems: "flex-start" }}>
+                  <div>
+                    <h3 className="card-title" style={{ marginBottom: "2px" }}>
+                      {data.area}: historical trend
+                    </h3>
+                    <div className="ov-chart-hero-row">
+                      <strong className="ov-chart-hero-val num">
+                        {chartMode === "shares"
+                          ? `Clean ${formatNumber(data.kpis.clean_share_pct, 1)}%`
+                          : `${formatNumber(data.kpis.total_generation_twh, 1)} TWh`}
+                      </strong>
+                      <span className="ov-chart-hero-sub">
+                        Vertical dashed marker indicates provisional year (
+                        {data.coverage.provisional_year}).
+                      </span>
+                    </div>
+                  </div>
+                  <div className="segmented" role="group" aria-label="Trend metric toggle">
+                    <button
+                      type="button"
+                      aria-pressed={chartMode === "shares"}
+                      onClick={() => setChartMode("shares")}
+                    >
+                      Shares (%)
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={chartMode === "totals"}
+                      onClick={() => setChartMode("totals")}
+                    >
+                      Generation &amp; Emissions
+                    </button>
+                  </div>
+                </div>
+
+                <div className="chart-container ov-chart-box">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={data.trend} margin={{ top: 18, right: 38, bottom: 8, left: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e4e0d6" />
+                      <XAxis dataKey="year" tick={{ fontSize: 12 }} />
+                      <YAxis
+                        yAxisId="left"
+                        tick={{ fontSize: 12 }}
+                        unit={chartMode === "shares" ? "%" : ""}
+                      />
+                      {chartMode === "totals" ? (
+                        <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 12 }} />
+                      ) : null}
+                      <Tooltip
+                        formatter={(val, name) => [
+                          val === null || val === undefined ? "—" : formatNumber(val, 1),
+                          name,
+                        ]}
+                      />
+                      {data.coverage.includes_provisional_year ? (
+                        <ReferenceLine
+                          x={data.coverage.provisional_year}
+                          yAxisId="left"
+                          stroke="#fbbf24"
+                          strokeDasharray="4 4"
+                          label={{
+                            value: "Provisional",
+                            position: "insideTopRight",
+                            fontSize: 11,
+                            fill: "#fde68a",
+                          }}
+                        />
+                      ) : null}
+                      {chartMode === "shares" ? (
+                        <>
+                          <Line
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="clean_share_pct"
+                            name="Clean share (%)"
+                            stroke={SOURCE_COLORS.Clean}
+                            strokeWidth={2.2}
+                            dot={false}
+                          />
+                          <Line
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="fossil_share_pct"
+                            name="Fossil share (%)"
+                            stroke={SOURCE_COLORS.Fossil}
+                            strokeWidth={2.2}
+                            dot={false}
+                          />
+                          <Line
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="renewables_share_pct"
+                            name="Renewables share (%)"
+                            stroke={SOURCE_COLORS.Renewables}
+                            strokeWidth={1.8}
+                            strokeDasharray="4 3"
+                            dot={false}
+                          />
+                          <Line
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="solar_share_pct"
+                            name="Solar share (%)"
+                            stroke={SOURCE_COLORS.Solar}
+                            strokeWidth={1.8}
+                            dot={false}
+                          />
+                          <Line
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="wind_share_pct"
+                            name="Wind share (%)"
+                            stroke={SOURCE_COLORS.Wind}
+                            strokeWidth={1.8}
+                            dot={false}
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <Line
+                            yAxisId="left"
+                            type="monotone"
+                            dataKey="total_generation_twh"
+                            name="Total generation (TWh)"
+                            stroke="#38bdf8"
+                            strokeWidth={2.3}
+                            dot={false}
+                          />
+                          <Line
+                            yAxisId="right"
+                            type="monotone"
+                            dataKey="emissions_mtco2e"
+                            name="Emissions (MtCO2e)"
+                            stroke="#fbbf24"
+                            strokeWidth={2.1}
+                            dot={false}
+                          />
+                        </>
+                      )}
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            {/* Row 3: Chart Explainer + Full Annual Series Table */}
+            <div className="card ov-bottom-card">
+              <div style={{ marginBottom: "10px" }}>
+                <ChartExplainer
+                  measures={
+                    chartMode === "shares"
+                      ? `Annual shares (%) of Clean, Fossil, Renewables, Solar, and Wind electricity in ${data.area}.`
+                      : `Annual Total generation (TWh) plotted against modelled lifecycle emissions (MtCO2e) for ${data.area}.`
+                  }
+                  solves="Tracks whether clean electricity is growing fast enough to bend fossil generation and power-sector emissions over time."
+                  shows={`${data.area} in ${data.year}: Total generation ${formatNumber(data.kpis.total_generation_twh, 1)} TWh, Clean ${formatNumber(data.kpis.clean_share_pct, 1)}%, Fossil ${formatNumber(data.kpis.fossil_share_pct, 1)}%, Intensity ${formatNumber(data.kpis.emissions_intensity_gco2e_per_kwh, 0)} gCO2e/kWh.`}
+                  watchOuts={`Clean = Renewables + Nuclear (includes Bioenergy). Years before 2000 have sparse coverage, and ${data.coverage.provisional_year} is provisional and partly estimated.`}
+                />
+              </div>
+
+              <AccessibleDataTable
+                caption={`${data.area} annual overview series (${data.coverage.year_min}–${data.coverage.year_max})`}
+                rows={[...data.trend].reverse()}
+                columns={[
+                  { key: "year", label: "Year" },
+                  {
+                    key: "total_generation_twh",
+                    label: "Generation (TWh)",
+                    format: "number",
+                    decimals: 1,
+                    align: "right",
+                  },
+                  {
+                    key: "clean_share_pct",
+                    label: "Clean (%)",
+                    format: "number",
+                    decimals: 1,
+                    align: "right",
+                  },
+                  {
+                    key: "renewables_share_pct",
+                    label: "Renewables (%)",
+                    format: "number",
+                    decimals: 1,
+                    align: "right",
+                  },
+                  {
+                    key: "fossil_share_pct",
+                    label: "Fossil (%)",
+                    format: "number",
+                    decimals: 1,
+                    align: "right",
+                  },
+                  {
+                    key: "emissions_mtco2e",
+                    label: "Emissions (MtCO2e)",
+                    format: "number",
+                    decimals: 1,
+                    align: "right",
+                  },
+                  {
+                    key: "emissions_intensity_gco2e_per_kwh",
+                    label: "Intensity (gCO2e/kWh)",
+                    format: "number",
+                    decimals: 0,
+                    align: "right",
+                  },
+                ]}
+              />
+            </div>
           </div>
 
-          <div className="secondary-kpi-grid" aria-label="Additional context KPIs">
-            <KpiCard compact label="Solar share" value={data.kpis.solar_share_pct} unit="%" />
-            <KpiCard compact label="Wind share" value={data.kpis.wind_share_pct} unit="%" />
-            <KpiCard compact label="Coal share" value={data.kpis.coal_share_pct} unit="%" />
-            <KpiCard
-              compact
-              label="Net imports"
-              value={data.kpis.net_imports_twh}
-              unit="TWh"
-              definition="Negative = net exporter."
-            />
-            <KpiCard
-              compact
-              label="Demand"
-              value={data.kpis.demand_twh}
-              unit="TWh"
-              definition="Generation + net imports."
-            />
-          </div>
+          {/* Right Telemetry Rail */}
+          <aside className="ov-bento-rail" aria-label="System balance, highlights, and panel summary">
+            {/* Hero Balance Card: Total Generation + Power Emissions */}
+            <div className="card ov-balance-card">
+              <div className="ov-rail-head">
+                <span className="ov-kpi-label">Total generation</span>
+                <span className="badge badge-accent num">
+                  {data.area} · {data.year}
+                </span>
+              </div>
+              <div className="ov-balance-val-row">
+                <strong className="ov-balance-val num">
+                  {formatNumber(data.kpis.total_generation_twh, 1)}
+                </strong>
+                <span className="ov-balance-unit">TWh</span>
+              </div>
+              <DeltaPill value={data.kpis.total_generation_yoy_twh} unit="TWh" />
+              <p className="ov-kpi-def" style={{ marginTop: "6px" }}>
+                From Ember&apos;s &apos;Total generation&apos; row (sum of the 9 fuels).
+              </p>
 
-          {data.annotations && data.annotations.length > 0 ? (
-            <div className="annotations-grid" aria-label="Factual data annotations">
-              {data.annotations.map((ann) => (
-                <article key={ann.id} className="annotation-card">
-                  <h3>{ann.title}</h3>
-                  <p>{ann.text}</p>
-                </article>
-              ))}
+              <div className="ov-balance-divider" />
+
+              <div className="ov-sub-metric">
+                <div className="ov-rail-head">
+                  <span className="ov-kpi-label">Power emissions</span>
+                </div>
+                <div className="ov-kpi-val-row" style={{ marginTop: "4px" }}>
+                  <strong className="ov-sub-val num">
+                    {formatNumber(data.kpis.emissions_mtco2e, 1)}
+                  </strong>
+                  <span className="ov-kpi-unit">MtCO2e</span>
+                </div>
+                <DeltaPill value={data.kpis.emissions_yoy_mtco2e} unit="MtCO2e" />
+                {data.kpis.definitions?.emissions ? (
+                  <p className="ov-kpi-def" style={{ marginTop: "6px" }}>
+                    {data.kpis.definitions.emissions}
+                  </p>
+                ) : null}
+              </div>
             </div>
-          ) : null}
 
-          {data.fixed_panel_summary ? (
-            <div className="banner banner-info" role="region" aria-label="Fixed-panel summary">
-              <strong>
-                Fixed-panel comparison ({data.fixed_panel_summary.start_year}→
-                {data.fixed_panel_summary.end_year},{" "}
-                {data.fixed_panel_summary.country_count} shared countries):
-              </strong>{" "}
-              Generation {formatSigned(data.fixed_panel_summary.generation_change_twh, 1)} TWh (
-              {formatNumber(data.fixed_panel_summary.start_generation_twh, 1)} →{" "}
-              {formatNumber(data.fixed_panel_summary.end_generation_twh, 1)}) · Emissions{" "}
-              {formatSigned(data.fixed_panel_summary.emissions_change_mtco2e, 1)} MtCO2e · Group
-              intensity {formatNumber(data.fixed_panel_summary.start_intensity_gco2e_per_kwh, 0)} →{" "}
-              {formatNumber(data.fixed_panel_summary.end_intensity_gco2e_per_kwh, 0)} gCO2e/kWh
-              (sum/sum).
-            </div>
-          ) : null}
+            {/* Key Highlights (Annotations) */}
+            {data.annotations && data.annotations.length > 0 ? (
+              <div className="card ov-notes-card" aria-label="Factual data annotations">
+                <div className="ov-rail-head" style={{ marginBottom: "8px" }}>
+                  <h3 className="card-title" style={{ margin: 0 }}>
+                    Key highlights
+                  </h3>
+                  <span className="badge badge-muted">{data.annotations.length} notes</span>
+                </div>
+                <div className="ov-note-list">
+                  {data.annotations.map((ann) => (
+                    <article key={ann.id} className="ov-note-item">
+                      <h4>{ann.title}</h4>
+                      <p>{ann.text}</p>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
-          <div className="card">
-            <div className="chart-header">
-              <div>
-                <h3 className="card-title">{data.area}: historical trend</h3>
-                <p className="card-subtitle" style={{ marginBottom: 0 }}>
-                  Vertical dashed marker indicates provisional year ({data.coverage.provisional_year}
-                  ).
+            {/* Fixed-Panel Comparison */}
+            {data.fixed_panel_summary ? (
+              <div
+                className="card ov-panel-card"
+                role="region"
+                aria-label="Fixed-panel summary"
+              >
+                <div className="ov-rail-head" style={{ marginBottom: "4px" }}>
+                  <h3 className="card-title" style={{ margin: 0 }}>
+                    Fixed-panel comparison
+                  </h3>
+                  <span className="badge badge-info num">
+                    {data.fixed_panel_summary.start_year}→{data.fixed_panel_summary.end_year}
+                  </span>
+                </div>
+                <p className="ov-panel-sub">
+                  {data.fixed_panel_summary.country_count} shared countries
                 </p>
+
+                <dl className="ov-panel-list">
+                  <div className="ov-panel-row">
+                    <dt>
+                      Generation
+                      <span className="ov-leader-sub num">
+                        {formatNumber(data.fixed_panel_summary.start_generation_twh, 1)} →{" "}
+                        {formatNumber(data.fixed_panel_summary.end_generation_twh, 1)}
+                      </span>
+                    </dt>
+                    <dd className="num">
+                      {formatSigned(data.fixed_panel_summary.generation_change_twh, 1)} TWh
+                    </dd>
+                  </div>
+                  <div className="ov-panel-row">
+                    <dt>Emissions</dt>
+                    <dd className="num">
+                      {formatSigned(data.fixed_panel_summary.emissions_change_mtco2e, 1)} MtCO2e
+                    </dd>
+                  </div>
+                  <div className="ov-panel-row">
+                    <dt>
+                      Group intensity
+                      <span className="ov-leader-sub">(sum/sum)</span>
+                    </dt>
+                    <dd className="num">
+                      {formatNumber(data.fixed_panel_summary.start_intensity_gco2e_per_kwh, 0)} →{" "}
+                      {formatNumber(data.fixed_panel_summary.end_intensity_gco2e_per_kwh, 0)}{" "}
+                      gCO2e/kWh
+                    </dd>
+                  </div>
+                </dl>
               </div>
-              <div className="segmented" role="group" aria-label="Trend metric toggle">
-                <button
-                  type="button"
-                  aria-pressed={chartMode === "shares"}
-                  onClick={() => setChartMode("shares")}
-                >
-                  Shares (%)
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={chartMode === "totals"}
-                  onClick={() => setChartMode("totals")}
-                >
-                  Generation &amp; Emissions
-                </button>
-              </div>
-            </div>
-
-            <div className="chart-container">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data.trend} margin={{ top: 12, right: 20, bottom: 8, left: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e0d6" />
-                  <XAxis dataKey="year" tick={{ fontSize: 12 }} />
-                  <YAxis
-                    yAxisId="left"
-                    tick={{ fontSize: 12 }}
-                    unit={chartMode === "shares" ? "%" : ""}
-                  />
-                  {chartMode === "totals" ? (
-                    <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 12 }} />
-                  ) : null}
-                  <Tooltip
-                    formatter={(val, name) => [
-                      val === null || val === undefined ? "—" : formatNumber(val, 1),
-                      name,
-                    ]}
-                  />
-                  {data.coverage.includes_provisional_year ? (
-                    <ReferenceLine
-                      x={data.coverage.provisional_year}
-                      yAxisId="left"
-                      stroke="#fbbf24"
-                      strokeDasharray="4 4"
-                      label={{ value: "Provisional", position: "top", fontSize: 11, fill: "#fde68a" }}
-                    />
-                  ) : null}
-                  {chartMode === "shares" ? (
-                    <>
-                      <Line
-                        yAxisId="left"
-                        type="monotone"
-                        dataKey="clean_share_pct"
-                        name="Clean share (%)"
-                        stroke={SOURCE_COLORS.Clean}
-                        strokeWidth={2.2}
-                        dot={false}
-                      />
-                      <Line
-                        yAxisId="left"
-                        type="monotone"
-                        dataKey="fossil_share_pct"
-                        name="Fossil share (%)"
-                        stroke={SOURCE_COLORS.Fossil}
-                        strokeWidth={2.2}
-                        dot={false}
-                      />
-                      <Line
-                        yAxisId="left"
-                        type="monotone"
-                        dataKey="renewables_share_pct"
-                        name="Renewables share (%)"
-                        stroke={SOURCE_COLORS.Renewables}
-                        strokeWidth={1.8}
-                        strokeDasharray="4 3"
-                        dot={false}
-                      />
-                      <Line
-                        yAxisId="left"
-                        type="monotone"
-                        dataKey="solar_share_pct"
-                        name="Solar share (%)"
-                        stroke={SOURCE_COLORS.Solar}
-                        strokeWidth={1.8}
-                        dot={false}
-                      />
-                      <Line
-                        yAxisId="left"
-                        type="monotone"
-                        dataKey="wind_share_pct"
-                        name="Wind share (%)"
-                        stroke={SOURCE_COLORS.Wind}
-                        strokeWidth={1.8}
-                        dot={false}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <Line
-                        yAxisId="left"
-                        type="monotone"
-                        dataKey="total_generation_twh"
-                        name="Total generation (TWh)"
-                        stroke="#38bdf8"
-                        strokeWidth={2.3}
-                        dot={false}
-                      />
-                      <Line
-                        yAxisId="right"
-                        type="monotone"
-                        dataKey="emissions_mtco2e"
-                        name="Emissions (MtCO2e)"
-                        stroke="#fbbf24"
-                        strokeWidth={2.1}
-                        dot={false}
-                      />
-                    </>
-                  )}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-
-            <ChartExplainer
-              measures={
-                chartMode === "shares"
-                  ? `Annual shares (%) of Clean, Fossil, Renewables, Solar, and Wind electricity in ${data.area}.`
-                  : `Annual Total generation (TWh) plotted against modelled lifecycle emissions (MtCO2e) for ${data.area}.`
-              }
-              solves="Tracks whether clean electricity is growing fast enough to bend fossil generation and power-sector emissions over time."
-              shows={
-                `${data.area} in ${data.year}: Total generation ${formatNumber(data.kpis.total_generation_twh, 1)} TWh, Clean ${formatNumber(data.kpis.clean_share_pct, 1)}%, Fossil ${formatNumber(data.kpis.fossil_share_pct, 1)}%, Intensity ${formatNumber(data.kpis.emissions_intensity_gco2e_per_kwh, 0)} gCO2e/kWh.`
-              }
-              watchOuts={`Clean = Renewables + Nuclear (includes Bioenergy). Years before 2000 have sparse coverage, and ${data.coverage.provisional_year} is provisional and partly estimated.`}
-            />
-
-            <AccessibleDataTable
-              caption={`${data.area} annual overview series (${data.coverage.year_min}–${data.coverage.year_max})`}
-              rows={[...data.trend].reverse()}
-              columns={[
-                { key: "year", label: "Year" },
-                {
-                  key: "total_generation_twh",
-                  label: "Generation (TWh)",
-                  format: "number",
-                  decimals: 1,
-                  align: "right",
-                },
-                {
-                  key: "clean_share_pct",
-                  label: "Clean (%)",
-                  format: "number",
-                  decimals: 1,
-                  align: "right",
-                },
-                {
-                  key: "renewables_share_pct",
-                  label: "Renewables (%)",
-                  format: "number",
-                  decimals: 1,
-                  align: "right",
-                },
-                {
-                  key: "fossil_share_pct",
-                  label: "Fossil (%)",
-                  format: "number",
-                  decimals: 1,
-                  align: "right",
-                },
-                {
-                  key: "emissions_mtco2e",
-                  label: "Emissions (MtCO2e)",
-                  format: "number",
-                  decimals: 1,
-                  align: "right",
-                },
-                {
-                  key: "emissions_intensity_gco2e_per_kwh",
-                  label: "Intensity (gCO2e/kWh)",
-                  format: "number",
-                  decimals: 0,
-                  align: "right",
-                },
-              ]}
-            />
-          </div>
-        </>
+            ) : null}
+          </aside>
+        </div>
       ) : null}
     </section>
   );
