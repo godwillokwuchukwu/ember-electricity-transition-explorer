@@ -224,17 +224,94 @@ export const REGION_COORDS = {
   Africa: { lat: 1.5, lng: 18.0, zoom: 3 },
   Asia: { lat: 34.0, lng: 98.0, zoom: 3 },
   EU: { lat: 50.5, lng: 12.5, zoom: 4 },
-  Europe: { lat: 54.0, lng: 16.0, zoom: 4 },
+  Europe: { lat: 54.0, lng: 16.0, zoom: 3.5 },
   G20: { lat: 28.0, lng: -10.0, zoom: 2 },
-  G7: { lat: 47.0, lng: -32.0, zoom: 3 },
+  G7: { lat: 47.0, lng: -32.0, zoom: 2.5 },
   "Latin America and Caribbean": { lat: -10.0, lng: -62.0, zoom: 3 },
-  MENA: { lat: 26.5, lng: 24.0, zoom: 3 },
+  MENA: { lat: 26.5, lng: 24.0, zoom: 3.5 },
   "Middle East": { lat: 26.0, lng: 45.0, zoom: 4 },
   "North America": { lat: 45.0, lng: -100.0, zoom: 3 },
   OECD: { lat: 42.0, lng: -40.0, zoom: 2 },
   Oceania: { lat: -22.0, lng: 145.0, zoom: 3 },
   World: { lat: 18.0, lng: 10.0, zoom: 2 },
 };
+
+const MENA_NORTH_AFRICA_ISO3 = new Set(["DZA", "EGY", "LBY", "MAR", "TUN", "SDN", "MRT"]);
+
+export const REGION_FILTER_MAP = {
+  Africa: { type: "ember_region", value: "Africa" },
+  Asia: { type: "ember_region", value: "Asia" },
+  Europe: { type: "ember_region", value: "Europe" },
+  "Latin America and Caribbean": { type: "ember_region", value: "Latin America and Caribbean" },
+  "Middle East": { type: "ember_region", value: "Middle East" },
+  "North America": { type: "ember_region", value: "North America" },
+  Oceania: { type: "ember_region", value: "Oceania" },
+  EU: { type: "membership", value: "eu_member" },
+  OECD: { type: "membership", value: "oecd_member" },
+  G20: { type: "membership", value: "g20_member" },
+  G7: { type: "membership", value: "g7_member" },
+  ASEAN: { type: "membership", value: "asean_member" },
+  AU: { type: "ember_region", value: "Africa", note: "African Union (Africa countries)" },
+  MENA: { type: "mena", northAfricaIso3: [...MENA_NORTH_AFRICA_ISO3] },
+  World: { type: "all" },
+};
+
+export const REGION_QUICK_PILLS = [
+  "All",
+  "Africa",
+  "Asia",
+  "Europe",
+  "EU",
+  "North America",
+  "Latin America and Caribbean",
+  "Middle East",
+  "Oceania",
+  "G20",
+  "G7",
+  "OECD",
+  "ASEAN",
+];
+
+/**
+ * Returns backend `/api/rankings` query params that select the member countries of a region.
+ */
+export function getRegionFilterQuery(regionName) {
+  const cfg = REGION_FILTER_MAP[regionName];
+  if (!cfg || cfg.type === "all" || cfg.type === "mena") {
+    return {};
+  }
+  if (cfg.type === "ember_region") {
+    return { ember_region: cfg.value };
+  }
+  if (cfg.type === "membership") {
+    return { membership: cfg.value };
+  }
+  return {};
+}
+
+/**
+ * Filters a country list to the members of `regionName` (handles client-side MENA union).
+ */
+export function filterRegionCountries(items, regionName, filtersCountries = []) {
+  if (!Array.isArray(items) || !regionName || regionName === "All" || regionName === "World") {
+    return items || [];
+  }
+  const cfg = REGION_FILTER_MAP[regionName];
+  if (!cfg) return items;
+  if (cfg.type === "mena") {
+    const middleEastAreas = new Set(
+      (filtersCountries || [])
+        .filter((c) => c.ember_region === "Middle East")
+        .map((c) => c.area)
+    );
+    return items.filter(
+      (item) =>
+        (item.iso3_code && MENA_NORTH_AFRICA_ISO3.has(item.iso3_code)) ||
+        middleEastAreas.has(item.area)
+    );
+  }
+  return items;
+}
 
 /**
  * Resolves a map pin coordinate object ({ lat, lng, zoom }) for an Ember country or region row.

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { formatNumber } from "../api/formatters";
-import { getAreaCoordinates } from "../data/geoCoordinates";
+import { getAreaCoordinates, REGION_COORDS } from "../data/geoCoordinates";
 
 const TILE_LAYERS = {
   dark: {
@@ -24,8 +24,9 @@ const TILE_LAYERS = {
 const DARK_GOOGLE_MAP_STYLES = [
   { elementType: "geometry", stylers: [{ color: "#0b172a" }] },
   { elementType: "labels.text.stroke", stylers: [{ color: "#07101f" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#8ba3c7" }] },
-  { featureType: "administrative.country", elementType: "geometry.stroke", stylers: [{ color: "#274166" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#9eb6d6" }] },
+  { featureType: "administrative.country", elementType: "geometry.stroke", stylers: [{ color: "#2d4c78" }] },
+  { featureType: "administrative.country", elementType: "labels.text.fill", stylers: [{ color: "#cbd5e1" }] },
   { featureType: "administrative.province", elementType: "geometry.stroke", stylers: [{ color: "#1c2e4a" }] },
   { featureType: "water", elementType: "geometry", stylers: [{ color: "#06101f" }] },
   { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#4c6a92" }] },
@@ -68,25 +69,32 @@ function getTierColor(value, minVal, maxVal, metric) {
   return "#94a3b8";
 }
 
-function getPinSize(value, minVal, maxVal, isSelected, isRegion) {
-  const base = isRegion ? 16 : 11;
+function getPinSize(value, minVal, maxVal, isSelected) {
   const span = maxVal - minVal;
   const ratio =
     value !== null && value !== undefined && span > 0
       ? Math.max(0, Math.min(1, (Number(value) - minVal) / span))
       : 0.25;
-  const scaled = Math.round(base + Math.sqrt(ratio) * (isRegion ? 10 : 11));
+  const scaled = Math.round(10 + Math.sqrt(ratio) * 11);
   return isSelected ? Math.max(scaled + 6, 22) : scaled;
 }
 
-function buildTooltipHtml(item, metricLabel, unit, year) {
-  const formattedVal = item.value === null || item.value === undefined ? "—" : formatNumber(item.value, 2);
+function buildTooltipHtml(item, metricLabel, unit, year, isRegionHub = false) {
+  const formattedVal =
+    item.value === null || item.value === undefined ? "—" : formatNumber(item.value, 2);
   const unitText = unit ? ` ${escapeHtml(unit)}` : "";
-  const isoBadge = item.iso3_code ? ` <span class="geo-tt-iso">${escapeHtml(item.iso3_code)}</span>` : "";
+  const badgeText = isRegionHub ? "REGION" : item.iso3_code || "";
+  const badgeHtml = badgeText
+    ? ` <span class="geo-tt-iso${isRegionHub ? " is-region" : ""}">${escapeHtml(badgeText)}</span>`
+    : "";
+  const hint = isRegionHub
+    ? `Click hub to zoom &amp; show countries inside · Last yr ${item.last_observation_year}`
+    : `Click pin for full country analysis · Last yr ${item.last_observation_year}`;
+
   return `
     <div class="geo-tt-card">
       <div class="geo-tt-head">
-        <strong>#${item.rank} ${escapeHtml(item.area)}</strong>${isoBadge}
+        <strong>#${item.rank} ${escapeHtml(item.area)}</strong>${badgeHtml}
       </div>
       <div class="geo-tt-metric">
         <span>${escapeHtml(metricLabel)} (${year})</span>
@@ -96,7 +104,7 @@ function buildTooltipHtml(item, metricLabel, unit, year) {
         <span>Gen: ${formatNumber(item.generation_twh, 1)} TWh</span>
         <span>Int: ${formatNumber(item.emissions_intensity_gco2e_per_kwh, 0)} g/kWh</span>
       </div>
-      <div class="geo-tt-hint">Click pin for full analysis · Last yr ${item.last_observation_year}</div>
+      <div class="geo-tt-hint">${hint}</div>
     </div>
   `;
 }
@@ -126,13 +134,18 @@ function loadGoogleMapsScript(apiKey) {
 
 export default function InteractiveWorldMap({
   items = [],
+  countryItems,
+  regionItems,
   areaScope = "countries",
+  activeRegion = "",
   metric = "generation_twh",
   metricLabel = "Generation (TWh)",
   unit = "",
   year = 2024,
   selectedArea = "",
   onSelectArea,
+  onSelectRegion,
+  onSelectCountry,
   mapStyle = "dark",
   resetSignal = 0,
 }) {
@@ -145,8 +158,11 @@ export default function InteractiveWorldMap({
   const googleMarkersRef = useRef([]);
   const googleInfoRef = useRef(null);
   const leafletLibRef = useRef(null);
-  const onSelectRef = useRef(onSelectArea);
+  const onSelectAreaRef = useRef(onSelectArea);
+  const onSelectRegionRef = useRef(onSelectRegion);
+  const onSelectCountryRef = useRef(onSelectCountry);
   const prevSelectedRef = useRef("");
+  const prevRegionRef = useRef("");
   const hasUserInteractedRef = useRef(false);
 
   const googleMapsApiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "").trim();
@@ -154,29 +170,59 @@ export default function InteractiveWorldMap({
   const [engineError, setEngineError] = useState("");
   const [leafletReady, setLeafletReady] = useState(0);
   const [googleReady, setGoogleReady] = useState(0);
-  const isJsdom =
-    typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent || "");
+  const isJsdom = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent || "");
 
   useEffect(() => {
-    onSelectRef.current = onSelectArea;
-  }, [onSelectArea]);
+    onSelectAreaRef.current = onSelectArea;
+    onSelectRegionRef.current = onSelectRegion;
+    onSelectCountryRef.current = onSelectCountry;
+  }, [onSelectArea, onSelectRegion, onSelectCountry]);
 
-  const mappedItems = useMemo(() => {
-    return items
-      .map((item) => {
-        const coords = getAreaCoordinates(item);
-        return coords ? { item, coords } : null;
-      })
-      .filter(Boolean);
-  }, [items]);
+  // Support both explicit countryItems/regionItems and legacy items prop
+  const effectiveCountries = useMemo(() => {
+    if (Array.isArray(countryItems)) return countryItems;
+    return areaScope === "countries" ? items : [];
+  }, [countryItems, areaScope, items]);
+
+  const effectiveRegions = useMemo(() => {
+    if (Array.isArray(regionItems)) return regionItems;
+    return areaScope === "regions" ? items : [];
+  }, [regionItems, areaScope, items]);
+
+  const mappedCountries = useMemo(
+    () =>
+      effectiveCountries
+        .map((item) => {
+          const coords = getAreaCoordinates(item);
+          return coords ? { item, coords } : null;
+        })
+        .filter(Boolean),
+    [effectiveCountries]
+  );
+
+  const mappedRegions = useMemo(
+    () =>
+      effectiveRegions
+        .map((item) => {
+          const coords = REGION_COORDS[item.area] || getAreaCoordinates(item);
+          return coords ? { item, coords } : null;
+        })
+        .filter(Boolean),
+    [effectiveRegions]
+  );
 
   const { minVal, maxVal } = useMemo(() => {
-    const nums = mappedItems
+    const nums = mappedCountries
       .map(({ item }) => Number(item.value))
       .filter((v) => !Number.isNaN(v) && Number.isFinite(v));
     if (nums.length === 0) return { minVal: 0, maxVal: 1 };
     return { minVal: Math.min(...nums), maxVal: Math.max(...nums) };
-  }, [mappedItems]);
+  }, [mappedCountries]);
+
+  // Decide whether to display subtle mini country name labels on pins
+  const showCountryMiniLabels =
+    Boolean(activeRegion && activeRegion !== "All" && activeRegion !== "World") ||
+    mappedCountries.length <= 28;
 
   // --- Engine A: Google Maps JavaScript API (when VITE_GOOGLE_MAPS_API_KEY is set) ---
   useEffect(() => {
@@ -220,7 +266,6 @@ export default function InteractiveWorldMap({
     };
   }, [isJsdom, engineMode, googleMapsApiKey]);
 
-  // Update Google Maps style
   useEffect(() => {
     if (engineMode !== "google" || !googleMapRef.current) return;
     const map = googleMapRef.current;
@@ -228,7 +273,6 @@ export default function InteractiveWorldMap({
     map.setOptions({ styles: mapStyle === "dark" ? DARK_GOOGLE_MAP_STYLES : null });
   }, [engineMode, mapStyle]);
 
-  // Update Google Maps markers
   useEffect(() => {
     if (engineMode !== "google" || !googleMapRef.current || !window.google?.maps) return;
     const maps = window.google.maps;
@@ -237,56 +281,85 @@ export default function InteractiveWorldMap({
     googleMarkersRef.current.forEach((m) => m.setMap(null));
     googleMarkersRef.current = [];
 
-    mappedItems.forEach(({ item, coords }) => {
+    // Plot member/all country pins
+    mappedCountries.forEach(({ item, coords }) => {
       const isSelected = item.area === selectedArea;
       const color = getTierColor(item.value, minVal, maxVal, metric);
-      const size = getPinSize(item.value, minVal, maxVal, isSelected, areaScope === "regions");
-
+      const size = getPinSize(item.value, minVal, maxVal, isSelected);
       const marker = new maps.Marker({
         position: { lat: coords.lat, lng: coords.lng },
         map,
         title: `${item.area} (#${item.rank})`,
-        zIndex: isSelected ? 999 : 100 - Math.min(item.rank || 99, 99),
+        zIndex: isSelected ? 999 : 200 - Math.min(item.rank || 199, 199),
         icon: {
           path: maps.SymbolPath.CIRCLE,
           fillColor: color,
-          fillOpacity: isSelected ? 0.98 : 0.85,
+          fillOpacity: isSelected ? 0.98 : 0.86,
           strokeColor: isSelected ? "#ffffff" : "#071324",
-          strokeWeight: isSelected ? 2.5 : 1.5,
-          scale: Math.max(5, Math.round(size * 0.55)),
+          strokeWeight: isSelected ? 2.5 : 1.4,
+          scale: Math.max(4.5, Math.round(size * 0.5)),
         },
       });
-
       marker.addListener("click", () => {
-        onSelectRef.current?.(item.area);
+        hasUserInteractedRef.current = true;
+        if (onSelectCountryRef.current) onSelectCountryRef.current(item.area);
+        else onSelectAreaRef.current?.(item.area);
         if (googleInfoRef.current) {
-          googleInfoRef.current.setContent(buildTooltipHtml(item, metricLabel, unit, year));
+          googleInfoRef.current.setContent(buildTooltipHtml(item, metricLabel, unit, year, false));
           googleInfoRef.current.open(map, marker);
         }
       });
-
       googleMarkersRef.current.push(marker);
     });
-  }, [engineMode, googleReady, mappedItems, selectedArea, metric, metricLabel, unit, year, minVal, maxVal, areaScope]);
 
-  // Fly Google Map to selectedArea or reset
-  useEffect(() => {
-    if (engineMode !== "google" || !googleMapRef.current) return;
-    if (!selectedArea || selectedArea === prevSelectedRef.current) return;
-    const isInitial = !prevSelectedRef.current;
-    prevSelectedRef.current = selectedArea;
-    if (isInitial && !hasUserInteractedRef.current) return;
-    const target = mappedItems.find(({ item }) => item.area === selectedArea);
-    if (!target) return;
-    googleMapRef.current.panTo({ lat: target.coords.lat, lng: target.coords.lng });
-    googleMapRef.current.setZoom(Math.round(target.coords.zoom));
-  }, [engineMode, googleReady, selectedArea, mappedItems]);
-
-  useEffect(() => {
-    if (engineMode !== "google" || !googleMapRef.current || resetSignal === 0) return;
-    googleMapRef.current.panTo({ lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] });
-    googleMapRef.current.setZoom(DEFAULT_ZOOM);
-  }, [engineMode, resetSignal]);
+    // Plot distinct diamond region hub pins
+    mappedRegions.forEach(({ item, coords }) => {
+      const isSelected = item.area === selectedArea || item.area === activeRegion;
+      const marker = new maps.Marker({
+        position: { lat: coords.lat, lng: coords.lng },
+        map,
+        title: `${item.area} (Region)`,
+        zIndex: isSelected ? 1050 : 600,
+        label: {
+          text: item.area,
+          color: isSelected ? "#ffffff" : "#bae6fd",
+          fontSize: "10px",
+          fontWeight: "700",
+        },
+        icon: {
+          path: "M 0,-10 L 10,0 L 0,10 L -10,0 Z",
+          fillColor: isSelected ? "#38bdf8" : "#0ea5e9",
+          fillOpacity: isSelected ? 0.95 : 0.82,
+          strokeColor: isSelected ? "#ffffff" : "#06101f",
+          strokeWeight: 2,
+          scale: isSelected ? 1.15 : 0.95,
+        },
+      });
+      marker.addListener("click", () => {
+        hasUserInteractedRef.current = true;
+        if (onSelectRegionRef.current) onSelectRegionRef.current(item.area);
+        else onSelectAreaRef.current?.(item.area);
+        if (googleInfoRef.current) {
+          googleInfoRef.current.setContent(buildTooltipHtml(item, metricLabel, unit, year, true));
+          googleInfoRef.current.open(map, marker);
+        }
+      });
+      googleMarkersRef.current.push(marker);
+    });
+  }, [
+    engineMode,
+    googleReady,
+    mappedCountries,
+    mappedRegions,
+    selectedArea,
+    activeRegion,
+    metric,
+    metricLabel,
+    unit,
+    year,
+    minVal,
+    maxVal,
+  ]);
 
   // --- Engine B: Leaflet Slippy Map (default out-of-the-box, zero API key) ---
   useEffect(() => {
@@ -299,7 +372,6 @@ export default function InteractiveWorldMap({
       const L = leafletMod.default || leafletMod;
       leafletLibRef.current = L;
 
-      // Guard against React StrictMode remounts
       if (containerRef.current._leaflet_id) {
         containerRef.current._leaflet_id = null;
       }
@@ -320,7 +392,11 @@ export default function InteractiveWorldMap({
         maxZoom: cfg.maxZoom,
       }).addTo(map);
       const refLayer = cfg.refUrl
-        ? L.tileLayer(cfg.refUrl, { maxZoom: cfg.maxZoom, pane: "overlayPane" }).addTo(map)
+        ? L.tileLayer(cfg.refUrl, {
+            maxZoom: cfg.maxZoom,
+            zIndex: 250,
+            opacity: 0.95,
+          }).addTo(map)
         : null;
 
       const markerGroup = L.layerGroup().addTo(map);
@@ -351,16 +427,13 @@ export default function InteractiveWorldMap({
     };
   }, [isJsdom, engineMode]);
 
-  // Switch Leaflet tile layer style
   useEffect(() => {
     if (engineMode !== "leaflet" || !leafletMapRef.current || !leafletLibRef.current) return;
     const L = leafletLibRef.current;
     const map = leafletMapRef.current;
     const cfg = TILE_LAYERS[mapStyle] || TILE_LAYERS.dark;
 
-    if (leafletTileRef.current) {
-      map.removeLayer(leafletTileRef.current);
-    }
+    if (leafletTileRef.current) map.removeLayer(leafletTileRef.current);
     if (leafletRefTileRef.current) {
       map.removeLayer(leafletRefTileRef.current);
       leafletRefTileRef.current = null;
@@ -372,22 +445,25 @@ export default function InteractiveWorldMap({
     if (cfg.refUrl) {
       leafletRefTileRef.current = L.tileLayer(cfg.refUrl, {
         maxZoom: cfg.maxZoom,
-        pane: "overlayPane",
+        zIndex: 250,
+        opacity: 0.95,
       }).addTo(map);
     }
   }, [engineMode, leafletReady, mapStyle]);
 
-  // Plot / refresh Leaflet custom glowing pin icons
+  // Plot both Country Pins (circles) and Region Hub Markers (diamonds/pills)
   useEffect(() => {
     if (engineMode !== "leaflet" || !leafletLayerRef.current || !leafletLibRef.current) return;
     const L = leafletLibRef.current;
     const group = leafletLayerRef.current;
     group.clearLayers();
 
-    mappedItems.forEach(({ item, coords }) => {
+    // 1. Country Pins (always clickable for individual country analysis!)
+    mappedCountries.forEach(({ item, coords }, idx) => {
       const isSelected = item.area === selectedArea;
       const color = getTierColor(item.value, minVal, maxVal, metric);
-      const size = getPinSize(item.value, minVal, maxVal, isSelected, areaScope === "regions");
+      const size = getPinSize(item.value, minVal, maxVal, isSelected);
+      const showMini = showCountryMiniLabels && !isSelected && idx < 18;
 
       const iconHtml = isSelected
         ? `
@@ -397,7 +473,14 @@ export default function InteractiveWorldMap({
             <span class="geo-pin-label">${escapeHtml(item.area)}</span>
           </div>
         `
-        : `
+        : showMini
+          ? `
+          <div class="geo-pin-icon" style="--pin-color:${color};--pin-size:${size}px;">
+            <span class="geo-pin-core"></span>
+            <span class="geo-pin-mini-label">${escapeHtml(item.area)}</span>
+          </div>
+        `
+          : `
           <div class="geo-pin-icon" style="--pin-color:${color};--pin-size:${size}px;">
             <span class="geo-pin-core"></span>
           </div>
@@ -412,12 +495,12 @@ export default function InteractiveWorldMap({
 
       const marker = L.marker([coords.lat, coords.lng], {
         icon,
-        zIndexOffset: isSelected ? 1000 : Math.max(0, 300 - (item.rank || 300)),
+        zIndexOffset: isSelected ? 1200 : Math.max(100, 450 - (item.rank || 300)),
         title: item.area,
         riseOnHover: true,
       });
 
-      marker.bindTooltip(buildTooltipHtml(item, metricLabel, unit, year), {
+      marker.bindTooltip(buildTooltipHtml(item, metricLabel, unit, year, false), {
         direction: "top",
         offset: [0, -Math.round(size / 2) - 4],
         opacity: 0.98,
@@ -426,31 +509,138 @@ export default function InteractiveWorldMap({
 
       marker.on("click", () => {
         hasUserInteractedRef.current = true;
-        onSelectRef.current?.(item.area);
+        if (onSelectCountryRef.current) onSelectCountryRef.current(item.area);
+        else onSelectAreaRef.current?.(item.area);
       });
 
       marker.addTo(group);
     });
-  }, [engineMode, leafletReady, mappedItems, selectedArea, metric, metricLabel, unit, year, minVal, maxVal, areaScope]);
+
+    // 2. Region Hub Markers (distinct diamond/pill icons when viewing regions)
+    mappedRegions.forEach(({ item, coords }) => {
+      const isSelected = item.area === selectedArea;
+      const isActiveReg = item.area === activeRegion;
+      const hubHtml = `
+        <div class="geo-region-hub${isSelected ? " is-selected" : ""}${isActiveReg ? " is-active-region" : ""}">
+          <span class="geo-region-diamond"></span>
+          <span class="geo-region-name">${escapeHtml(item.area)}</span>
+        </div>
+      `;
+
+      const icon = L.divIcon({
+        className: "geo-div-icon-reset",
+        html: hubHtml,
+        iconSize: [14, 14],
+        iconAnchor: [7, 7],
+      });
+
+      const marker = L.marker([coords.lat, coords.lng], {
+        icon,
+        zIndexOffset: isSelected || isActiveReg ? 1100 : 750,
+        title: `${item.area} (Region)`,
+        riseOnHover: true,
+      });
+
+      marker.bindTooltip(buildTooltipHtml(item, metricLabel, unit, year, true), {
+        direction: "top",
+        offset: [0, -14],
+        opacity: 0.98,
+        className: "geo-leaflet-tooltip",
+      });
+
+      marker.on("click", () => {
+        hasUserInteractedRef.current = true;
+        if (onSelectRegionRef.current) onSelectRegionRef.current(item.area);
+        else onSelectAreaRef.current?.(item.area);
+      });
+
+      marker.addTo(group);
+    });
+  }, [
+    engineMode,
+    leafletReady,
+    mappedCountries,
+    mappedRegions,
+    selectedArea,
+    activeRegion,
+    metric,
+    metricLabel,
+    unit,
+    year,
+    minVal,
+    maxVal,
+    showCountryMiniLabels,
+  ]);
+
+  // Smooth flyTo when activeRegion changes (e.g. clicking Africa, Europe, EU, ASEAN pill/hub)
+  useEffect(() => {
+    if (activeRegion === prevRegionRef.current) return;
+    prevRegionRef.current = activeRegion;
+    if (!activeRegion || activeRegion === "All" || activeRegion === "World") {
+      if (engineMode === "leaflet" && leafletMapRef.current) {
+        leafletMapRef.current.flyTo(DEFAULT_CENTER, DEFAULT_ZOOM, { duration: 0.75 });
+      }
+      if (engineMode === "google" && googleMapRef.current) {
+        googleMapRef.current.panTo({ lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] });
+        googleMapRef.current.setZoom(DEFAULT_ZOOM);
+      }
+      return;
+    }
+    const target = REGION_COORDS[activeRegion];
+    if (!target) return;
+    if (engineMode === "leaflet" && leafletMapRef.current) {
+      leafletMapRef.current.flyTo([target.lat, target.lng], target.zoom, { duration: 0.85 });
+    }
+    if (engineMode === "google" && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat: target.lat, lng: target.lng });
+      googleMapRef.current.setZoom(Math.round(target.zoom));
+    }
+  }, [engineMode, leafletReady, googleReady, activeRegion]);
 
   // Smooth flyTo when selectedArea changes (after initial full-world render)
   useEffect(() => {
-    if (engineMode !== "leaflet" || !leafletMapRef.current) return;
     if (!selectedArea || selectedArea === prevSelectedRef.current) return;
     const isInitial = !prevSelectedRef.current;
     prevSelectedRef.current = selectedArea;
     if (isInitial && !hasUserInteractedRef.current) return;
-    const target = mappedItems.find(({ item }) => item.area === selectedArea);
-    if (!target) return;
-    leafletMapRef.current.flyTo([target.coords.lat, target.coords.lng], target.coords.zoom, {
-      duration: 0.85,
-    });
-  }, [engineMode, leafletReady, selectedArea, mappedItems]);
+
+    const regTarget = mappedRegions.find(({ item }) => item.area === selectedArea);
+    if (regTarget) {
+      if (engineMode === "leaflet" && leafletMapRef.current) {
+        leafletMapRef.current.flyTo([regTarget.coords.lat, regTarget.coords.lng], regTarget.coords.zoom, {
+          duration: 0.85,
+        });
+      }
+      if (engineMode === "google" && googleMapRef.current) {
+        googleMapRef.current.panTo({ lat: regTarget.coords.lat, lng: regTarget.coords.lng });
+        googleMapRef.current.setZoom(Math.round(regTarget.coords.zoom));
+      }
+      return;
+    }
+
+    const cTarget = mappedCountries.find(({ item }) => item.area === selectedArea);
+    if (!cTarget) return;
+    if (engineMode === "leaflet" && leafletMapRef.current) {
+      leafletMapRef.current.flyTo([cTarget.coords.lat, cTarget.coords.lng], Math.max(4, cTarget.coords.zoom), {
+        duration: 0.85,
+      });
+    }
+    if (engineMode === "google" && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat: cTarget.coords.lat, lng: cTarget.coords.lng });
+      googleMapRef.current.setZoom(Math.max(4, Math.round(cTarget.coords.zoom)));
+    }
+  }, [engineMode, leafletReady, googleReady, selectedArea, mappedCountries, mappedRegions]);
 
   // Reset zoom button handler
   useEffect(() => {
-    if (engineMode !== "leaflet" || !leafletMapRef.current || resetSignal === 0) return;
-    leafletMapRef.current.flyTo(DEFAULT_CENTER, DEFAULT_ZOOM, { duration: 0.7 });
+    if (resetSignal === 0) return;
+    if (engineMode === "leaflet" && leafletMapRef.current) {
+      leafletMapRef.current.flyTo(DEFAULT_CENTER, DEFAULT_ZOOM, { duration: 0.7 });
+    }
+    if (engineMode === "google" && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] });
+      googleMapRef.current.setZoom(DEFAULT_ZOOM);
+    }
   }, [engineMode, resetSignal]);
 
   // Lightweight accessible fallback for Vitest/jsdom
@@ -458,15 +648,26 @@ export default function InteractiveWorldMap({
     return (
       <div className="geo-map-jsdom" role="region" aria-label="Interactive world map">
         <p className="card-subtitle" style={{ marginBottom: "10px" }}>
-          Interactive map pins ({mappedItems.length} {areaScope} mapped for {year}).
+          Interactive map pins ({mappedCountries.length} countries
+          {mappedRegions.length > 0 ? `, ${mappedRegions.length} regions` : ""} mapped for {year}).
         </p>
         <div className="geo-jsdom-pins">
-          {mappedItems.slice(0, 12).map(({ item }) => (
+          {mappedRegions.slice(0, 6).map(({ item }) => (
             <button
-              key={item.area}
+              key={`reg-${item.area}`}
+              type="button"
+              className={`btn${item.area === activeRegion ? " btn-primary" : ""}`}
+              onClick={() => (onSelectRegion ? onSelectRegion(item.area) : onSelectArea?.(item.area))}
+            >
+              ◆ {item.area}
+            </button>
+          ))}
+          {mappedCountries.slice(0, 12).map(({ item }) => (
+            <button
+              key={`ctry-${item.area}`}
               type="button"
               className={`btn${item.area === selectedArea ? " btn-primary" : ""}`}
-              onClick={() => onSelectArea?.(item.area)}
+              onClick={() => (onSelectCountry ? onSelectCountry(item.area) : onSelectArea?.(item.area))}
             >
               #{item.rank} {item.area}
             </button>
@@ -492,7 +693,7 @@ export default function InteractiveWorldMap({
         ref={containerRef}
         className={`geo-map-canvas geo-map-style-${mapStyle}`}
         role="region"
-        aria-label={`Interactive world map showing ${metricLabel} across ${mappedItems.length} ${areaScope}`}
+        aria-label={`Interactive world map showing ${metricLabel} across ${mappedCountries.length} countries and ${mappedRegions.length} regions`}
       />
 
       <div className="geo-map-footer">
@@ -508,7 +709,8 @@ export default function InteractiveWorldMap({
           <span className="geo-legend-label">{legendColors.highLabel}</span>
           <span className="geo-legend-sep">·</span>
           <span className="geo-legend-count num">
-            {mappedItems.length} clickable {areaScope === "countries" ? "country" : "region"} pins
+            {mappedCountries.length} country pins
+            {mappedRegions.length > 0 ? ` · ${mappedRegions.length} region hubs` : ""}
           </span>
         </div>
 

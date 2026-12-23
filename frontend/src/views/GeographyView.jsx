@@ -19,6 +19,12 @@ import { DeltaPill, FlipKpiCard } from "../components/BentoPrimitives";
 import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateBlocks";
+import {
+  filterRegionCountries,
+  getRegionFilterQuery,
+  REGION_FILTER_MAP,
+  REGION_QUICK_PILLS,
+} from "../data/geoCoordinates";
 import { useApiQuery } from "../hooks/useApiQuery";
 
 const InteractiveWorldMap = lazy(() => import("../components/InteractiveWorldMap"));
@@ -42,6 +48,12 @@ const DARK_TOOLTIP_STYLE = {
   borderRadius: "10px",
   color: "#f1f5f9",
   fontSize: "0.8rem",
+};
+
+const SHORT_PILL_LABELS = {
+  "Latin America and Caribbean": "LatAm & Carib.",
+  "North America": "N. America",
+  "Middle East": "Middle East",
 };
 
 function buildMixDonutData(kpis) {
@@ -143,6 +155,7 @@ export default function GeographyView({ filters }) {
   const [mapSearch, setMapSearch] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [inspectedArea, setInspectedArea] = useState("");
+  const [activeRegion, setActiveRegion] = useState("");
   const [resetSignal, setResetSignal] = useState(0);
 
   const filterMenuRef = useRef(null);
@@ -195,11 +208,43 @@ export default function GeographyView({ filters }) {
     setInspectedArea("");
     setMapSearch("");
     setSearchFocused(false);
-    setResetSignal((n) => n + 1);
     if (nextScope === "regions") {
       setContinent("");
       setEmberRegion("");
       setMembership("");
+      setActiveRegion("World");
+    } else {
+      setActiveRegion("");
+      setResetSignal((n) => n + 1);
+    }
+  };
+
+  const handleRegionNavigate = (regionName) => {
+    if (regionName === "All" || !regionName) {
+      setActiveRegion("");
+      setEmberRegion("");
+      setMembership("");
+      setContinent("");
+      setOffset(0);
+      setInspectedArea("");
+      setResetSignal((n) => n + 1);
+      return;
+    }
+
+    setActiveRegion(regionName);
+    setMapSearch("");
+    setSearchFocused(false);
+    setOffset(0);
+
+    if (areaScope === "countries") {
+      const regParams = getRegionFilterQuery(regionName);
+      setContinent("");
+      setEmberRegion(regParams.ember_region || "");
+      setMembership(regParams.membership || "");
+      setInspectedArea("");
+    } else {
+      // In regions mode, inspect the clicked region hub AND show its member countries on the map!
+      setInspectedArea(regionName);
     }
   };
 
@@ -238,7 +283,7 @@ export default function GeographyView({ filters }) {
     ]
   );
 
-  // Full scope payload always loaded so ALL countries / regions have searchable clickable map pins
+  // Primary map items for current scope (all countries in filter OR all 15 regions)
   const mapQuery = useApiQuery(
     (signal) =>
       fetchRankings(
@@ -273,20 +318,99 @@ export default function GeographyView({ filters }) {
     ]
   );
 
+  // Member countries drilldown query (ALWAYS fetched in Regions mode so countries inside any navigated region show on the map!)
+  const regionFilterParams = useMemo(
+    () => getRegionFilterQuery(activeRegion),
+    [activeRegion]
+  );
+
+  const regionCountriesQuery = useApiQuery(
+    (signal) =>
+      fetchRankings(
+        {
+          area_scope: "countries",
+          year,
+          compare_year: effectiveCompare,
+          fixed_panel: Boolean(effectiveCompare),
+          source,
+          metric,
+          sort_order: sortOrder,
+          ember_region: regionFilterParams.ember_region || undefined,
+          membership: regionFilterParams.membership || undefined,
+          include_tiny_systems: includeTiny,
+          limit: 250,
+          offset: 0,
+        },
+        signal
+      ),
+    [
+      areaScope,
+      activeRegion,
+      year,
+      effectiveCompare,
+      source,
+      metric,
+      sortOrder,
+      regionFilterParams.ember_region,
+      regionFilterParams.membership,
+      includeTiny,
+    ],
+    areaScope === "regions"
+  );
+
   const data = rankingsQuery.data;
-  const mapItems = useMemo(() => mapQuery.data?.items || data?.items || [], [mapQuery.data, data]);
+
+  // Compute displayed country pins and region hubs separately
+  const mapCountryItems = useMemo(() => {
+    if (areaScope === "countries") {
+      const raw = mapQuery.data?.items || data?.items || [];
+      return activeRegion === "MENA"
+        ? filterRegionCountries(raw, "MENA", filters?.countries)
+        : raw;
+    }
+    const rawMembers = regionCountriesQuery.data?.items || [];
+    return activeRegion === "MENA"
+      ? filterRegionCountries(rawMembers, "MENA", filters?.countries)
+      : rawMembers;
+  }, [areaScope, mapQuery.data, data, regionCountriesQuery.data, activeRegion, filters?.countries]);
+
+  const mapRegionItems = useMemo(() => {
+    if (areaScope === "regions") return mapQuery.data?.items || data?.items || [];
+    return [];
+  }, [areaScope, mapQuery.data, data]);
+
+  const allSearchableItems = useMemo(() => {
+    if (areaScope === "regions") {
+      return [
+        ...mapRegionItems.map((item) => ({ ...item, _kind: "region" })),
+        ...mapCountryItems.map((item) => ({ ...item, _kind: "country" })),
+      ];
+    }
+    return mapCountryItems.map((item) => ({ ...item, _kind: "country" }));
+  }, [areaScope, mapRegionItems, mapCountryItems]);
 
   const activeInspectedArea = useMemo(() => {
     if (inspectedArea) {
-      const exists = mapItems.some((i) => i.area === inspectedArea);
-      if (exists || mapItems.length === 0) return inspectedArea;
+      const inList = allSearchableItems.some((i) => i.area === inspectedArea);
+      if (inList || allSearchableItems.length === 0) return inspectedArea;
     }
-    return mapItems[0]?.area || data?.items?.[0]?.area || "";
-  }, [inspectedArea, mapItems, data]);
+    if (areaScope === "regions") {
+      return activeRegion || mapRegionItems[0]?.area || data?.items?.[0]?.area || "World";
+    }
+    return mapCountryItems[0]?.area || data?.items?.[0]?.area || "";
+  }, [inspectedArea, allSearchableItems, areaScope, activeRegion, mapRegionItems, mapCountryItems, data]);
+
+  const isInspectingRegion = useMemo(
+    () => Boolean(REGION_FILTER_MAP[activeInspectedArea]),
+    [activeInspectedArea]
+  );
 
   const inspectedRow = useMemo(
-    () => mapItems.find((i) => i.area === activeInspectedArea) || null,
-    [mapItems, activeInspectedArea]
+    () =>
+      mapCountryItems.find((i) => i.area === activeInspectedArea) ||
+      mapRegionItems.find((i) => i.area === activeInspectedArea) ||
+      null,
+    [mapCountryItems, mapRegionItems, activeInspectedArea]
   );
 
   const inspectedFilterMeta = useMemo(() => {
@@ -342,26 +466,34 @@ export default function GeographyView({ filters }) {
 
   const searchMatches = useMemo(() => {
     const q = mapSearch.trim().toLowerCase();
-    if (!q) return mapItems.slice(0, 8);
-    return mapItems
+    if (!q) return allSearchableItems.slice(0, 8);
+    return allSearchableItems
       .filter(
         (item) =>
           item.area.toLowerCase().includes(q) ||
           (item.iso3_code && item.iso3_code.toLowerCase().includes(q))
       )
       .slice(0, 8);
-  }, [mapItems, mapSearch]);
+  }, [allSearchableItems, mapSearch]);
 
-  const handleSelectArea = (areaName) => {
-    setInspectedArea(areaName);
+  const handleSelectCountry = (countryName) => {
+    setInspectedArea(countryName);
     setMapSearch("");
     setSearchFocused(false);
+  };
+
+  const handleSelectArea = (areaName, kindHint) => {
+    if (kindHint === "region" || REGION_FILTER_MAP[areaName]) {
+      handleRegionNavigate(areaName);
+      return;
+    }
+    handleSelectCountry(areaName);
   };
 
   const handleSearchKeyDown = (e) => {
     if (e.key === "Enter" && searchMatches.length > 0) {
       e.preventDefault();
-      handleSelectArea(searchMatches[0].area);
+      handleSelectArea(searchMatches[0].area, searchMatches[0]._kind);
     }
   };
 
@@ -375,8 +507,9 @@ export default function GeographyView({ filters }) {
 
   const metricLabel = METRIC_OPTIONS.find((m) => m.key === metric)?.label || metric;
   const unit = data?.units?.[metric] || "";
-  const top3 = mapItems.slice(0, 3);
-  const topLeader = mapItems[0] || null;
+  const activeScopeList = areaScope === "regions" ? mapRegionItems : mapCountryItems;
+  const top3 = activeScopeList.slice(0, 3);
+  const topLeader = activeScopeList[0] || null;
   const areaDetail = areaDetailQuery.data;
   const donutData = useMemo(() => buildMixDonutData(areaDetail?.kpis), [areaDetail]);
   const narrative = useMemo(
@@ -402,6 +535,15 @@ export default function GeographyView({ filters }) {
   }, [areaDetail]);
 
   const isComparingInspected = activeInspectedArea && selectedAreas.includes(activeInspectedArea);
+  const showBackToRegion =
+    Boolean(activeRegion && activeRegion !== "All") &&
+    !isInspectingRegion &&
+    activeInspectedArea !== activeRegion;
+
+  const memberHeadingLabel =
+    activeRegion && activeRegion !== "All" && activeRegion !== "World"
+      ? `Countries in ${activeRegion}`
+      : "Countries on map";
 
   return (
     <section aria-labelledby="geo-heading">
@@ -588,6 +730,7 @@ export default function GeographyView({ filters }) {
                           value={continent}
                           onChange={(e) => {
                             setContinent(e.target.value);
+                            setActiveRegion("");
                             setOffset(0);
                           }}
                         >
@@ -607,6 +750,7 @@ export default function GeographyView({ filters }) {
                           value={emberRegion}
                           onChange={(e) => {
                             setEmberRegion(e.target.value);
+                            setActiveRegion(e.target.value);
                             setOffset(0);
                           }}
                         >
@@ -688,13 +832,13 @@ export default function GeographyView({ filters }) {
                 subCaption={
                   areaScope === "countries"
                     ? `${data.excluded_tiny_systems_count || 0} tiny excluded`
-                    : "Overlapping groups"
+                    : `${mapCountryItems.length} countries on map`
                 }
                 formula={areaScope === "countries" ? "Distinct countries/economies" : "Regions & blocs"}
                 explanation={
                   areaScope === "countries"
                     ? "Countries are kept strictly separate from overlapping regions like World, EU, G20, and OECD to avoid double counting."
-                    : "Regions overlap (e.g., Germany appears inside EU, Europe, OECD, G7, G20, and World). Inspect each individually."
+                    : "Regions overlap (e.g., Germany appears inside EU, Europe, OECD, G7, G20, and World). Member countries are plotted individually on the map."
                 }
                 flipped={Boolean(flippedCards.ranked)}
                 onToggle={() => toggleFlip("ranked")}
@@ -730,7 +874,7 @@ export default function GeographyView({ filters }) {
                 }
                 unit={areaScope === "countries" && data.group_summary ? "gCO2e/kWh" : ""}
                 subCaption={
-                  areaScope === "countries" ? "Weighted sum/sum" : "Select a region pin"
+                  areaScope === "countries" ? "Weighted sum/sum" : "Click hub or country pin"
                 }
                 formula="Σ emissions ÷ Σ generation"
                 explanation="Weighted intensity divides summed emissions by summed generation (never an unweighted mean of country intensities)."
@@ -761,8 +905,8 @@ export default function GeographyView({ filters }) {
                     Interactive World Map — {source} ({year})
                   </h3>
                   <p className="card-subtitle" style={{ margin: "2px 0 0" }}>
-                    Search any country or region, zoom/pan freely, and click any pin icon for full
-                    analysis.
+                    Navigate regions to see every country inside them on the map, and click any
+                    pin for full analysis.
                   </p>
                 </div>
 
@@ -800,7 +944,10 @@ export default function GeographyView({ filters }) {
                   <button
                     type="button"
                     className="btn geo-reset-btn"
-                    onClick={() => setResetSignal((n) => n + 1)}
+                    onClick={() => {
+                      setResetSignal((n) => n + 1);
+                      if (areaScope === "countries") handleRegionNavigate("All");
+                    }}
                     title="Reset map zoom to world view"
                   >
                     Reset
@@ -808,7 +955,28 @@ export default function GeographyView({ filters }) {
                 </div>
               </div>
 
-              {/* Search Bar + Quick Metric Picker */}
+              {/* Quick Region Navigation Strip */}
+              <div className="geo-region-strip" role="navigation" aria-label="Navigate by region">
+                {REGION_QUICK_PILLS.map((reg) => {
+                  const isActive =
+                    reg === "All"
+                      ? !activeRegion || activeRegion === "All" || activeRegion === "World"
+                      : activeRegion === reg;
+                  return (
+                    <button
+                      key={reg}
+                      type="button"
+                      className={`geo-region-pill${isActive ? " is-active" : ""}`}
+                      aria-pressed={isActive}
+                      onClick={() => handleRegionNavigate(reg)}
+                    >
+                      {SHORT_PILL_LABELS[reg] || reg}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Unified Search Bar + Quick Metric Picker */}
               <div className="geo-map-search-bar">
                 <div className="geo-search-wrap" ref={searchWrapRef}>
                   <span className="geo-search-icon" aria-hidden="true">
@@ -819,9 +987,9 @@ export default function GeographyView({ filters }) {
                     className="geo-search-input"
                     aria-label="Search country or region on map"
                     placeholder={
-                      areaScope === "countries"
-                        ? "Search country or ISO-3 (e.g., Nigeria, China, DEU, Japan)…"
-                        : "Search region or bloc (e.g., Europe, EU, G20, Africa, World)…"
+                      areaScope === "regions"
+                        ? "Search region or member country (e.g., Africa, Nigeria, Europe, DEU)…"
+                        : "Search country or ISO-3 (e.g., Nigeria, China, DEU, Japan)…"
                     }
                     value={mapSearch}
                     onFocus={() => setSearchFocused(true)}
@@ -835,18 +1003,25 @@ export default function GeographyView({ filters }) {
                   {searchFocused && searchMatches.length > 0 ? (
                     <ul className="geo-search-dropdown" role="listbox" aria-label="Matching areas">
                       {searchMatches.map((item) => (
-                        <li key={item.area} role="option" aria-selected={item.area === activeInspectedArea}>
+                        <li
+                          key={`${item._kind}-${item.area}`}
+                          role="option"
+                          aria-selected={item.area === activeInspectedArea}
+                        >
                           <button
                             type="button"
                             className={`geo-search-item${item.area === activeInspectedArea ? " is-active" : ""}`}
-                            onClick={() => handleSelectArea(item.area)}
+                            onClick={() => handleSelectArea(item.area, item._kind)}
                           >
                             <span className="geo-search-item-left">
-                              <span className="geo-pin-mini" aria-hidden="true" />
+                              <span
+                                className={`geo-pin-mini${item._kind === "region" ? " is-region" : ""}`}
+                                aria-hidden="true"
+                              />
                               <strong>{item.area}</strong>
-                              {item.iso3_code ? (
-                                <span className="geo-iso-pill">{item.iso3_code}</span>
-                              ) : null}
+                              <span className="geo-iso-pill">
+                                {item._kind === "region" ? "REGION" : item.iso3_code || "CTRY"}
+                              </span>
                             </span>
                             <span className="geo-search-item-right num">
                               #{item.rank} · {formatNumber(item.value, 1)} {unit}
@@ -875,19 +1050,23 @@ export default function GeographyView({ filters }) {
                 </select>
               </div>
 
-              {mapQuery.loading && mapItems.length === 0 ? (
+              {mapQuery.loading && mapCountryItems.length === 0 && mapRegionItems.length === 0 ? (
                 <LoadingState message="Loading map pins…" />
               ) : (
                 <Suspense fallback={<LoadingState message="Loading interactive world map…" />}>
                   <InteractiveWorldMap
-                    items={mapItems}
+                    countryItems={mapCountryItems}
+                    regionItems={mapRegionItems}
                     areaScope={areaScope}
+                    activeRegion={activeRegion}
                     metric={metric}
                     metricLabel={metricLabel}
                     unit={unit}
                     year={year}
                     selectedArea={activeInspectedArea}
                     onSelectArea={handleSelectArea}
+                    onSelectRegion={handleRegionNavigate}
+                    onSelectCountry={handleSelectCountry}
                     mapStyle={mapStyle}
                     resetSignal={resetSignal}
                   />
@@ -906,7 +1085,7 @@ export default function GeographyView({ filters }) {
                       key={item.area}
                       type="button"
                       className={`card geo-top3-card${isActive ? " is-active" : ""}`}
-                      onClick={() => handleSelectArea(item.area)}
+                      onClick={() => handleSelectArea(item.area, areaScope === "regions" ? "region" : "country")}
                       aria-pressed={isActive}
                     >
                       <span className="geo-top3-head">
@@ -950,8 +1129,9 @@ export default function GeographyView({ filters }) {
                       Ranked {areaScope === "countries" ? "countries & economies" : "regions & groups"}
                     </h3>
                     <p className="card-subtitle" style={{ marginBottom: 0 }}>
-                      Click any area name to fly the map pin &amp; inspect full analysis, or tick up
-                      to 5 checkboxes to compare trends below.
+                      {areaScope === "regions"
+                        ? "Click any region name to zoom the map and display every country inside it, or tick up to 5 to compare."
+                        : "Click any area name to fly the map pin & inspect full analysis, or tick up to 5 checkboxes to compare trends below."}
                     </p>
                   </div>
                   {selectedAreas.length > 0 ? (
@@ -1020,7 +1200,12 @@ export default function GeographyView({ filters }) {
                               <button
                                 type="button"
                                 className="geo-area-link-btn"
-                                onClick={() => handleSelectArea(row.area)}
+                                onClick={() =>
+                                  handleSelectArea(
+                                    row.area,
+                                    areaScope === "regions" ? "region" : "country"
+                                  )
+                                }
                               >
                                 <strong>{row.area}</strong>
                               </button>{" "}
@@ -1071,9 +1256,9 @@ export default function GeographyView({ filters }) {
                 <div style={{ marginTop: "14px" }}>
                   <ChartExplainer
                     measures={`${source} ranked by ${metricLabel} across ${areaScope === "countries" ? "countries/economies" : "regions & groups"} in ${year}.`}
-                    solves="Separates individual countries from overlapping regional totals while letting you locate, zoom, and diagnose any electricity system on the map."
-                    shows={`Displays ${mapItems.length} interactive map pins and ${data.pagination.total_count} ranked ${areaScope}.`}
-                    watchOuts="Static EU/G20/OECD/ASEAN filters reflect current membership across all years. Every row shows its last observation year so reporting gaps stay visible."
+                    solves="Separates individual countries from overlapping regional totals while letting you drill from any region directly into its member countries on the map."
+                    shows={`Displays ${mapCountryItems.length} country pins${mapRegionItems.length > 0 ? ` and ${mapRegionItems.length} region hubs` : ""} across ${data.pagination.total_count} ranked ${areaScope}.`}
+                    watchOuts="Static EU/G20/OECD/ASEAN filters reflect current membership across all years. Overlapping regions are never summed together."
                   />
                 </div>
               </div>
@@ -1150,26 +1335,39 @@ export default function GeographyView({ filters }) {
             ) : null}
           </div>
 
-          {/* Right Rail: Live Full Country / Region Analysis Panel */}
+          {/* Right Rail: Live Full Country / Region Analysis Panel + Region Countries Browser */}
           <aside className="ov-bento-rail geo-detail-rail" aria-label="Selected area full analysis">
             {/* Card 1: Selected Area Hero Telemetry */}
             <div className="card ov-balance-card geo-detail-hero">
               <div className="ov-rail-head">
                 <span className="geo-detail-title-wrap">
-                  <span className="geo-pin-mini is-pulse" aria-hidden="true" />
+                  <span
+                    className={`geo-pin-mini is-pulse${isInspectingRegion ? " is-region" : ""}`}
+                    aria-hidden="true"
+                  />
                   <h3 className="card-title" style={{ margin: 0 }}>
                     {activeInspectedArea || "Select a pin"}
                   </h3>
                 </span>
                 <span style={{ display: "inline-flex", gap: "5px", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                  {inspectedRow?.iso3_code ? (
-                    <span className="badge badge-muted num">{inspectedRow.iso3_code}</span>
-                  ) : null}
+                  <span className="badge badge-muted num">
+                    {isInspectingRegion ? "REGION" : inspectedRow?.iso3_code || "CTRY"}
+                  </span>
                   {inspectedRow?.rank ? (
                     <span className="badge badge-accent num">#{inspectedRow.rank}</span>
                   ) : null}
                 </span>
               </div>
+
+              {showBackToRegion ? (
+                <button
+                  type="button"
+                  className="geo-breadcrumb-btn"
+                  onClick={() => setInspectedArea(activeRegion)}
+                >
+                  ← Back to {activeRegion} (region)
+                </button>
+              ) : null}
 
               <div className="geo-detail-subrow">
                 <span className="ov-kpi-subcaption num">
@@ -1255,12 +1453,50 @@ export default function GeographyView({ filters }) {
                 </>
               ) : (
                 <p className="ov-kpi-subcaption" style={{ marginTop: "10px" }}>
-                  Click any country or region pin on the map to inspect its full Ember profile.
+                  Click any country pin or region hub on the map to inspect its full Ember profile.
                 </p>
               )}
             </div>
 
-            {/* Card 2: Electricity Mix Donut Chart */}
+            {/* Card 2: Member Countries Browser (click any country in the active region!) */}
+            {mapCountryItems.length > 0 && (areaScope === "regions" || activeRegion) ? (
+              <div className="card geo-members-card" aria-label={memberHeadingLabel}>
+                <div className="ov-rail-head" style={{ marginBottom: "8px" }}>
+                  <h3 className="card-title" style={{ margin: 0 }}>
+                    {memberHeadingLabel}
+                  </h3>
+                  <span className="badge badge-accent num">{mapCountryItems.length}</span>
+                </div>
+                <p className="ov-kpi-subcaption" style={{ marginBottom: "8px" }}>
+                  Click any country to inspect its live profile &amp; highlight its pin on the map.
+                </p>
+                <ul className="geo-members-list">
+                  {mapCountryItems.map((c) => {
+                    const active = c.area === activeInspectedArea;
+                    return (
+                      <li key={c.area}>
+                        <button
+                          type="button"
+                          className={`geo-member-btn${active ? " is-active" : ""}`}
+                          onClick={() => handleSelectCountry(c.area)}
+                          aria-pressed={active}
+                        >
+                          <span className="geo-member-left">
+                            <span className="geo-member-rank num">#{c.rank}</span>
+                            <span className="geo-member-name">{c.area}</span>
+                          </span>
+                          <span className="geo-member-val num">
+                            {formatNumber(c.value, 1)} {unit}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+
+            {/* Card 3: Electricity Mix Donut Chart */}
             <div className="card geo-donut-card">
               <div className="ov-rail-head">
                 <h3 className="card-title" style={{ margin: 0 }}>
@@ -1324,7 +1560,7 @@ export default function GeographyView({ filters }) {
               )}
             </div>
 
-            {/* Card 3: Source Bars & Full Analysis Explanation */}
+            {/* Card 4: Source Bars & Full Analysis Explanation */}
             <div className="card ov-notes-card">
               <div className="ov-rail-head" style={{ marginBottom: "8px" }}>
                 <h3 className="card-title" style={{ margin: 0 }}>

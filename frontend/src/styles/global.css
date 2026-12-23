@@ -3949,3 +3949,204 @@ div.geo-map-canvas .leaflet-control-attribution a {
     height: 360px;
   }
 }
+
+/* ============================================================================
+   Region Quick-Navigation Strip, Region Hub Markers & Member Country Browser
+   ============================================================================ */
+
+.geo-region-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.geo-region-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(9, 17, 30, 0.65);
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.geo-region-pill:hover {
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #f8fafc;
+}
+
+.geo-region-pill.is-active {
+  background: rgba(14, 165, 233, 0.22);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
+}
+
+.geo-region-hub {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transform: translate(-5px, -2px);
+}
+
+.geo-region-diamond {
+  width: 11px;
+  height: 11px;
+  background: #0ea5e9;
+  border: 1.8px solid #06101f;
+  transform: rotate(45deg);
+  box-shadow: 0 0 10px rgba(14, 165, 233, 0.85);
+  flex-shrink: 0;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.geo-region-name {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(7, 19, 36, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #bae6fd;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 4px 12px rgba(2, 6, 14, 0.55);
+}
+
+.geo-region-hub:hover .geo-region-diamond,
+.geo-region-hub.is-active-region .geo-region-diamond,
+.geo-region-hub.is-selected .geo-region-diamond {
+  background: #38bdf8;
+  border-color: #ffffff;
+  transform: rotate(45deg) scale(1.22);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.95);
+}
+
+.geo-region-hub.is-active-region .geo-region-name,
+.geo-region-hub.is-selected .geo-region-name {
+  background: rgba(14, 165, 233, 0.28);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.geo-pin-mini-label {
+  position: absolute;
+  left: calc(100% + 4px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(6, 11, 20, 0.78);
+  color: #e2e8f0;
+  font-size: 0.61rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.geo-pin-mini.is-region {
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: #38bdf8;
+}
+
+.geo-tt-iso.is-region {
+  background: rgba(14, 165, 233, 0.22);
+  color: #7dd3fc;
+}
+
+.geo-breadcrumb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(14, 165, 233, 0.12);
+  color: #7dd3fc;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.geo-breadcrumb-btn:hover {
+  background: rgba(14, 165, 233, 0.24);
+  color: #ffffff;
+}
+
+.geo-members-card {
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.geo-members-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.geo-member-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(9, 17, 30, 0.45);
+  color: #e2e8f0;
+  font-size: 0.76rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.geo-member-btn:hover {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.26);
+}
+
+.geo-member-btn.is-active {
+  background: rgba(14, 165, 233, 0.2);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.geo-member-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.geo-member-rank {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  min-width: 24px;
+}
+
+.geo-member-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.geo-member-val {
+  font-size: 0.72rem;
+  color: #7dd3fc;
+  white-space: nowrap;
+}

@@ -332,6 +332,19 @@ describe("Core views", () => {
     await waitFor(() =>
       expect(screen.getAllByText(/No group total shown/i).length).toBeGreaterThan(0)
     );
+    await waitFor(() =>
+      expect(api.fetchRankings).toHaveBeenCalledWith(
+        expect.objectContaining({ area_scope: "countries", limit: 250 }),
+        expect.anything()
+      )
+    );
+    await user.click(screen.getByRole("button", { name: /^Africa$/i }));
+    await waitFor(() =>
+      expect(api.fetchRankings).toHaveBeenCalledWith(
+        expect.objectContaining({ area_scope: "countries", ember_region: "Africa" }),
+        expect.anything()
+      )
+    );
   });
 
   it("CapacityView shows rough annual utilisation proxy disclaimer and flags >100%", async () => {
