@@ -2527,6 +2527,138 @@ a:hover {
   gap: 12px;
 }
 
+/* Interactive 3D Click-to-Flip Overview KPI Cards */
+.ov-flip-btn {
+  appearance: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  perspective: 1000px;
+  width: 100%;
+  display: block;
+}
+
+.ov-flip-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 3px;
+  border-radius: 14px;
+}
+
+.ov-flip-btn--kpi {
+  height: 124px;
+}
+
+.ov-flip-btn--balance {
+  height: 224px;
+}
+
+.ov-flip-inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ov-flip-btn.is-flipped .ov-flip-inner {
+  transform: rotateY(180deg);
+}
+
+.ov-flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 14px;
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ov-flip-btn:hover .ov-flip-face {
+  border-color: rgba(56, 189, 248, 0.48);
+  box-shadow: 0 8px 24px rgba(2, 6, 14, 0.45);
+}
+
+.ov-flip-back {
+  transform: rotateY(180deg);
+  justify-content: flex-start;
+  gap: 5px;
+  border-color: rgba(56, 189, 248, 0.48);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.16), transparent 60%),
+    rgba(10, 20, 36, 0.96);
+  overflow-y: auto;
+}
+
+.ov-flip-btn--balance .ov-flip-front {
+  padding: 18px;
+  justify-content: center;
+  border-color: rgba(56, 189, 248, 0.28);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(56, 189, 248, 0.14), transparent 58%),
+    var(--bg-surface);
+}
+
+.ov-flip-btn--balance .ov-flip-back {
+  padding: 16px 18px;
+  gap: 6px;
+}
+
+.ov-flip-hint {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: rgba(148, 163, 184, 0.72);
+  transition: color 0.15s ease;
+  white-space: nowrap;
+}
+
+.ov-flip-btn:hover .ov-flip-hint {
+  color: #38bdf8;
+}
+
+.ov-flip-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ov-flip-formula {
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.3;
+}
+
+.ov-flip-explain {
+  font-size: 0.69rem;
+  color: #cbd5e1;
+  line-height: 1.36;
+}
+
+.ov-kpi-subcaption {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  min-height: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-flip-inner {
+    transition: none;
+  }
+}
+
 .ov-kpi-card {
   border-radius: 14px;
   padding: 14px 15px;

@@ -31,6 +31,64 @@ function DeltaPill({ value, unit, decimals = 1, label = "YoY" }) {
   );
 }
 
+function FlipKpiCard({
+  label,
+  value,
+  unit,
+  delta = null,
+  deltaUnit = "",
+  subCaption = null,
+  formula,
+  explanation,
+  flipped,
+  onToggle,
+}) {
+  return (
+    <button
+      type="button"
+      className={`ov-flip-btn ov-flip-btn--kpi${flipped ? " is-flipped" : ""}`}
+      aria-pressed={flipped}
+      aria-label={`${label}: ${value} ${unit || ""}. ${flipped ? "Click to show metric." : "Click for explanation."}`}
+      onClick={onToggle}
+    >
+      <span className="ov-flip-inner">
+        <span className="ov-flip-face ov-flip-front" aria-hidden={flipped}>
+          <span className="ov-kpi-top">
+            <span className="ov-kpi-label">{label}</span>
+            <span className="ov-flip-hint" aria-hidden="true">
+              ⓘ
+            </span>
+          </span>
+          <span className="ov-kpi-val-row">
+            <strong className="ov-kpi-val num">{value}</strong>
+            {unit ? <span className="ov-kpi-unit">{unit}</span> : null}
+          </span>
+          {delta !== null && delta !== undefined ? (
+            <DeltaPill value={delta} unit={deltaUnit} />
+          ) : subCaption ? (
+            <span className="ov-kpi-subcaption">{subCaption}</span>
+          ) : (
+            <span className="ov-kpi-subcaption" aria-hidden="true" />
+          )}
+        </span>
+
+        <span className="ov-flip-face ov-flip-back" aria-hidden={!flipped}>
+          <span className="ov-kpi-top">
+            <span className="ov-kpi-label" style={{ color: "#38bdf8" }}>
+              {label}
+            </span>
+            <span className="ov-flip-hint" aria-hidden="true">
+              ↺ Back
+            </span>
+          </span>
+          {formula ? <span className="ov-flip-formula">{formula}</span> : null}
+          {explanation ? <span className="ov-flip-explain">{explanation}</span> : null}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export default function OverviewView({ filters }) {
   const [area, setArea] = useState("World");
   const [year, setYear] = useState(filters?.provisional_year || 2025);
@@ -39,8 +97,13 @@ export default function OverviewView({ filters }) {
   const [chartMode, setChartMode] = useState("shares");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [flippedCards, setFlippedCards] = useState({});
   const filterMenuRef = useRef(null);
   const noteMenuRef = useRef(null);
+
+  const toggleFlip = (id) => {
+    setFlippedCards((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   useEffect(() => {
     if (!filtersOpen && !noteOpen) return undefined;
@@ -262,70 +325,51 @@ export default function OverviewView({ filters }) {
         <div className="ov-bento-layout">
           {/* Left Main Column */}
           <div className="ov-bento-main">
-            {/* Row 1: 4 Primary KPI Cards */}
+            {/* Row 1: 4 Primary Click-to-Flip KPI Cards */}
             <div className="ov-kpi-row" aria-label="Primary headline KPIs">
-              <article className="card ov-kpi-card">
-                <div className="ov-kpi-top">
-                  <span className="ov-kpi-label">Clean share</span>
-                </div>
-                <div className="ov-kpi-val-row">
-                  <strong className="ov-kpi-val num">
-                    {formatNumber(data.kpis.clean_share_pct, 1)}
-                  </strong>
-                  <span className="ov-kpi-unit">%</span>
-                </div>
-                <DeltaPill value={data.kpis.clean_share_yoy_pp} unit="pp" />
-                {data.kpis.definitions?.clean_share ? (
-                  <p className="ov-kpi-def">{data.kpis.definitions.clean_share}</p>
-                ) : null}
-              </article>
-
-              <article className="card ov-kpi-card">
-                <div className="ov-kpi-top">
-                  <span className="ov-kpi-label">Renewables share</span>
-                </div>
-                <div className="ov-kpi-val-row">
-                  <strong className="ov-kpi-val num">
-                    {formatNumber(data.kpis.renewables_share_pct, 1)}
-                  </strong>
-                  <span className="ov-kpi-unit">%</span>
-                </div>
-                <DeltaPill value={data.kpis.renewables_share_yoy_pp} unit="pp" />
-                {data.kpis.definitions?.renewables_share ? (
-                  <p className="ov-kpi-def">{data.kpis.definitions.renewables_share}</p>
-                ) : null}
-              </article>
-
-              <article className="card ov-kpi-card">
-                <div className="ov-kpi-top">
-                  <span className="ov-kpi-label">Fossil share</span>
-                </div>
-                <div className="ov-kpi-val-row">
-                  <strong className="ov-kpi-val num">
-                    {formatNumber(data.kpis.fossil_share_pct, 1)}
-                  </strong>
-                  <span className="ov-kpi-unit">%</span>
-                </div>
-                <DeltaPill value={data.kpis.fossil_share_yoy_pp} unit="pp" />
-                {data.kpis.definitions?.fossil_share ? (
-                  <p className="ov-kpi-def">{data.kpis.definitions.fossil_share}</p>
-                ) : null}
-              </article>
-
-              <article className="card ov-kpi-card">
-                <div className="ov-kpi-top">
-                  <span className="ov-kpi-label">Emissions intensity</span>
-                </div>
-                <div className="ov-kpi-val-row">
-                  <strong className="ov-kpi-val num">
-                    {formatNumber(data.kpis.emissions_intensity_gco2e_per_kwh, 0)}
-                  </strong>
-                  <span className="ov-kpi-unit">gCO2e/kWh</span>
-                </div>
-                {data.kpis.definitions?.intensity ? (
-                  <p className="ov-kpi-def">{data.kpis.definitions.intensity}</p>
-                ) : null}
-              </article>
+              <FlipKpiCard
+                label="Clean share"
+                value={formatNumber(data.kpis.clean_share_pct, 1)}
+                unit="%"
+                delta={data.kpis.clean_share_yoy_pp}
+                deltaUnit="pp"
+                formula={data.kpis.definitions?.clean_share}
+                explanation="Read directly from Ember's Clean subtotal row divided by Total generation — never summed across overlapping rows."
+                flipped={Boolean(flippedCards.clean)}
+                onToggle={() => toggleFlip("clean")}
+              />
+              <FlipKpiCard
+                label="Renewables share"
+                value={formatNumber(data.kpis.renewables_share_pct, 1)}
+                unit="%"
+                delta={data.kpis.renewables_share_yoy_pp}
+                deltaUnit="pp"
+                formula={data.kpis.definitions?.renewables_share}
+                explanation="Read from Ember's Renewables subtotal row as a percentage of Total generation, excluding Nuclear."
+                flipped={Boolean(flippedCards.renewables)}
+                onToggle={() => toggleFlip("renewables")}
+              />
+              <FlipKpiCard
+                label="Fossil share"
+                value={formatNumber(data.kpis.fossil_share_pct, 1)}
+                unit="%"
+                delta={data.kpis.fossil_share_yoy_pp}
+                deltaUnit="pp"
+                formula={data.kpis.definitions?.fossil_share}
+                explanation="Read from Ember's Fossil subtotal row (Coal + Gas + Other fossil) as a percentage of Total generation."
+                flipped={Boolean(flippedCards.fossil)}
+                onToggle={() => toggleFlip("fossil")}
+              />
+              <FlipKpiCard
+                label="Emissions intensity"
+                value={formatNumber(data.kpis.emissions_intensity_gco2e_per_kwh, 0)}
+                unit="gCO2e/kWh"
+                subCaption="Modelled lifecycle intensity"
+                formula={data.kpis.definitions?.intensity}
+                explanation="Computed as total modelled lifecycle emissions divided by total generation (sum/sum for regions, never averaged)."
+                flipped={Boolean(flippedCards.intensity)}
+                onToggle={() => toggleFlip("intensity")}
+              />
             </div>
 
             {/* Row 2: Split Source Breakdown + Historical Trend Chart */}
@@ -651,45 +695,89 @@ export default function OverviewView({ filters }) {
 
           {/* Right Telemetry Rail */}
           <aside className="ov-bento-rail" aria-label="System balance, highlights, and panel summary">
-            {/* Hero Balance Card: Total Generation + Power Emissions */}
-            <div className="card ov-balance-card">
-              <div className="ov-rail-head">
-                <span className="ov-kpi-label">Total generation</span>
-                <span className="badge badge-accent num">
-                  {data.area} · {data.year}
+            {/* Hero Balance Click-to-Flip Card: Total Generation + Power Emissions */}
+            <button
+              type="button"
+              className={`ov-flip-btn ov-flip-btn--balance${flippedCards.balance ? " is-flipped" : ""}`}
+              aria-pressed={Boolean(flippedCards.balance)}
+              aria-label={`Total generation ${formatNumber(data.kpis.total_generation_twh, 1)} TWh and Power emissions ${formatNumber(data.kpis.emissions_mtco2e, 1)} MtCO2e. ${flippedCards.balance ? "Click to show metrics." : "Click for explanation."}`}
+              onClick={() => toggleFlip("balance")}
+            >
+              <span className="ov-flip-inner">
+                <span
+                  className="ov-flip-face ov-flip-front ov-balance-card"
+                  aria-hidden={Boolean(flippedCards.balance)}
+                >
+                  <span className="ov-rail-head">
+                    <span className="ov-kpi-label">Total generation</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                      <span className="badge badge-accent num">
+                        {data.area} · {data.year}
+                      </span>
+                      <span className="ov-flip-hint" aria-hidden="true">
+                        ⓘ
+                      </span>
+                    </span>
+                  </span>
+                  <span className="ov-balance-val-row">
+                    <strong className="ov-balance-val num">
+                      {formatNumber(data.kpis.total_generation_twh, 1)}
+                    </strong>
+                    <span className="ov-balance-unit">TWh</span>
+                  </span>
+                  <DeltaPill value={data.kpis.total_generation_yoy_twh} unit="TWh" />
+
+                  <span className="ov-balance-divider" />
+
+                  <span className="ov-sub-metric">
+                    <span className="ov-rail-head">
+                      <span className="ov-kpi-label">Power emissions</span>
+                    </span>
+                    <span className="ov-kpi-val-row" style={{ marginTop: "4px", marginBottom: "5px" }}>
+                      <strong className="ov-sub-val num">
+                        {formatNumber(data.kpis.emissions_mtco2e, 1)}
+                      </strong>
+                      <span className="ov-kpi-unit">MtCO2e</span>
+                    </span>
+                    <DeltaPill value={data.kpis.emissions_yoy_mtco2e} unit="MtCO2e" />
+                  </span>
                 </span>
-              </div>
-              <div className="ov-balance-val-row">
-                <strong className="ov-balance-val num">
-                  {formatNumber(data.kpis.total_generation_twh, 1)}
-                </strong>
-                <span className="ov-balance-unit">TWh</span>
-              </div>
-              <DeltaPill value={data.kpis.total_generation_yoy_twh} unit="TWh" />
-              <p className="ov-kpi-def" style={{ marginTop: "6px" }}>
-                From Ember&apos;s &apos;Total generation&apos; row (sum of the 9 fuels).
-              </p>
 
-              <div className="ov-balance-divider" />
+                <span
+                  className="ov-flip-face ov-flip-back ov-balance-back"
+                  aria-hidden={!flippedCards.balance}
+                >
+                  <span className="ov-kpi-top">
+                    <span className="ov-kpi-label" style={{ color: "#38bdf8" }}>
+                      How these are measured
+                    </span>
+                    <span className="ov-flip-hint" aria-hidden="true">
+                      ↺ Back
+                    </span>
+                  </span>
 
-              <div className="ov-sub-metric">
-                <div className="ov-rail-head">
-                  <span className="ov-kpi-label">Power emissions</span>
-                </div>
-                <div className="ov-kpi-val-row" style={{ marginTop: "4px" }}>
-                  <strong className="ov-sub-val num">
-                    {formatNumber(data.kpis.emissions_mtco2e, 1)}
-                  </strong>
-                  <span className="ov-kpi-unit">MtCO2e</span>
-                </div>
-                <DeltaPill value={data.kpis.emissions_yoy_mtco2e} unit="MtCO2e" />
-                {data.kpis.definitions?.emissions ? (
-                  <p className="ov-kpi-def" style={{ marginTop: "6px" }}>
-                    {data.kpis.definitions.emissions}
-                  </p>
-                ) : null}
-              </div>
-            </div>
+                  <span className="ov-flip-block">
+                    <span className="ov-flip-formula">
+                      Total generation: From Ember&apos;s &apos;Total generation&apos; row (sum of the 9 fuels).
+                    </span>
+                    <span className="ov-flip-explain">
+                      Sums all 9 mutually exclusive fuel rows without double counting subtotals or trade.
+                    </span>
+                  </span>
+
+                  <span className="ov-balance-divider" style={{ margin: "6px 0" }} />
+
+                  <span className="ov-flip-block">
+                    <span className="ov-flip-formula">
+                      Power emissions: {data.kpis.definitions?.emissions || "Modelled lifecycle GHG emissions."}
+                    </span>
+                    <span className="ov-flip-explain">
+                      Modelled across full fuel lifecycles using IPCC-aligned emission factors.
+                    </span>
+                  </span>
+                </span>
+              </span>
+            </button>
 
             {/* Key Highlights (Annotations) */}
             {data.annotations && data.annotations.length > 0 ? (

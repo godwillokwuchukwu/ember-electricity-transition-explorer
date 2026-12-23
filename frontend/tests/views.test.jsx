@@ -150,8 +150,17 @@ describe("Core views", () => {
     await waitFor(() =>
       expect(screen.getAllByText(/31,984\.5/).length).toBeGreaterThanOrEqual(1)
     );
-    expect(screen.getAllByText(/Clean = Renewables \+ Nuclear/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/95 shared countries/i)).toBeInTheDocument();
+
+    // Primary KPIs flip on click to reveal formula & explanation
+    const cleanFlipBtn = screen.getByRole("button", { name: /^Clean share:/i });
+    expect(cleanFlipBtn).toHaveAttribute("aria-pressed", "false");
+    await user.click(cleanFlipBtn);
+    expect(cleanFlipBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByText(/Clean = Renewables \+ Nuclear/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/never summed across overlapping rows/i)).toBeInTheDocument();
+    await user.click(cleanFlipBtn);
+    expect(cleanFlipBtn).toHaveAttribute("aria-pressed", "false");
 
     // Note button starts collapsed and reveals the provisional coverage notice when clicked
     const noteBtn = screen.getByRole("button", { name: /^Note$/i });
