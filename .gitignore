@@ -1,5 +1,5 @@
 # Data and local outputs (never commit raw CSV or generated caches)
-data/
+/data/
 *.csv
 *.parquet
 .env

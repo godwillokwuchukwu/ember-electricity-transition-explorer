@@ -1,23 +1,27 @@
-import React, { Suspense, lazy, useMemo, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   CartesianGrid,
+  Cell,
   Legend,
   Line,
   LineChart,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { fetchRankings, fetchTimeseries } from "../api/client";
-import { COMPARISON_PALETTE, formatNumber } from "../api/formatters";
+import { fetchOverview, fetchRankings, fetchTimeseries } from "../api/client";
+import { COMPARISON_PALETTE, formatNumber, SOURCE_COLORS } from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
+import { DeltaPill, FlipKpiCard } from "../components/BentoPrimitives";
 import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateBlocks";
 import { useApiQuery } from "../hooks/useApiQuery";
 
-const ChoroplethMap = lazy(() => import("../components/ChoroplethMap"));
+const InteractiveWorldMap = lazy(() => import("../components/InteractiveWorldMap"));
 
 const METRIC_OPTIONS = [
   { key: "generation_twh", label: "Generation (TWh)" },
@@ -32,6 +36,92 @@ const METRIC_OPTIONS = [
   { key: "delta_pp", label: "Change vs compare year (pp)" },
 ];
 
+const DARK_TOOLTIP_STYLE = {
+  background: "rgba(9, 17, 30, 0.96)",
+  border: "1px solid rgba(148, 163, 184, 0.28)",
+  borderRadius: "10px",
+  color: "#f1f5f9",
+  fontSize: "0.8rem",
+};
+
+function buildMixDonutData(kpis) {
+  if (!kpis) return [];
+  const clean = Number(kpis.clean_share_pct);
+  const fossil = Number(kpis.fossil_share_pct);
+  const solar = Number(kpis.solar_share_pct);
+  const wind = Number(kpis.wind_share_pct);
+  const coal = Number(kpis.coal_share_pct);
+
+  const hasClean = !Number.isNaN(clean) && kpis.clean_share_pct !== null && kpis.clean_share_pct !== undefined;
+  const hasFossil = !Number.isNaN(fossil) && kpis.fossil_share_pct !== null && kpis.fossil_share_pct !== undefined;
+  const hasSolar = !Number.isNaN(solar) && kpis.solar_share_pct !== null && kpis.solar_share_pct !== undefined;
+  const hasWind = !Number.isNaN(wind) && kpis.wind_share_pct !== null && kpis.wind_share_pct !== undefined;
+  const hasCoal = !Number.isNaN(coal) && kpis.coal_share_pct !== null && kpis.coal_share_pct !== undefined;
+
+  if (hasClean && hasFossil && (hasSolar || hasWind) && hasCoal) {
+    const windSolar = (hasSolar ? solar : 0) + (hasWind ? wind : 0);
+    const otherClean = Math.max(0, clean - windSolar);
+    const gasOther = Math.max(0, fossil - coal);
+    return [
+      { name: "Wind & Solar", value: Number(windSolar.toFixed(1)), color: "#38bdf8" },
+      { name: "Other Clean", value: Number(otherClean.toFixed(1)), color: "#34d399" },
+      { name: "Coal", value: Number(coal.toFixed(1)), color: "#f97316" },
+      { name: "Gas & Other Fossil", value: Number(gasOther.toFixed(1)), color: "#64748b" },
+    ].filter((d) => d.value > 0);
+  }
+
+  const simple = [];
+  if (hasClean && clean > 0) simple.push({ name: "Clean", value: Number(clean.toFixed(1)), color: "#34d399" });
+  if (hasFossil && fossil > 0) simple.push({ name: "Fossil", value: Number(fossil.toFixed(1)), color: "#f97316" });
+  return simple;
+}
+
+function buildAreaNarrative(detail, row) {
+  if (!detail?.kpis) return "";
+  const k = detail.kpis;
+  const parts = [];
+  const gen = k.total_generation_twh;
+  const clean = k.clean_share_pct;
+  const fossil = k.fossil_share_pct;
+  const ws =
+    k.solar_share_pct !== null && k.solar_share_pct !== undefined &&
+    k.wind_share_pct !== null && k.wind_share_pct !== undefined
+      ? Number(k.solar_share_pct) + Number(k.wind_share_pct)
+      : null;
+  const intensity = k.emissions_intensity_gco2e_per_kwh;
+  const netImports = k.net_imports_twh;
+
+  if (gen !== null && gen !== undefined) {
+    parts.push(
+      `In ${detail.year}, ${detail.area} generated ${formatNumber(gen, 1)} TWh of electricity` +
+        (row?.rank ? ` (ranked #${row.rank} in the active view).` : ".")
+    );
+  }
+  if (clean !== null && clean !== undefined && fossil !== null && fossil !== undefined) {
+    const dominant = Number(clean) >= Number(fossil) ? "clean-led" : "fossil-led";
+    parts.push(
+      `The power mix is ${dominant}: clean sources supplied ${formatNumber(clean, 1)}%` +
+        (ws !== null ? ` (including ${formatNumber(ws, 1)}% from wind and solar)` : "") +
+        ` while fossil fuels accounted for ${formatNumber(fossil, 1)}%.`
+    );
+  }
+  if (intensity !== null && intensity !== undefined) {
+    parts.push(
+      `Lifecycle emissions intensity stands at ${formatNumber(intensity, 0)} gCO2e/kWh` +
+        (k.emissions_mtco2e !== null && k.emissions_mtco2e !== undefined
+          ? ` (${formatNumber(k.emissions_mtco2e, 1)} MtCO2e total power emissions).`
+          : ".")
+    );
+  }
+  if (netImports !== null && netImports !== undefined && Math.abs(Number(netImports)) >= 0.1) {
+    const tradeRole = Number(netImports) > 0 ? "net importer" : "net exporter";
+    parts.push(
+      `Cross-border trade shows ${detail.area} as a ${tradeRole} (${formatNumber(Math.abs(Number(netImports)), 1)} TWh).`
+    );
+  }
+  return parts.join(" ");
+}
+
 export default function GeographyView({ filters }) {
   const [areaScope, setAreaScope] = useState("countries");
   const [year, setYear] = useState(filters?.latest_reported_year || 2024);
@@ -44,9 +134,53 @@ export default function GeographyView({ filters }) {
   const [membership, setMembership] = useState("");
   const [includeTiny, setIncludeTiny] = useState(false);
   const [offset, setOffset] = useState(0);
-  const [showMap, setShowMap] = useState(false);
   const [selectedAreas, setSelectedAreas] = useState([]);
+
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [flippedCards, setFlippedCards] = useState({});
+  const [mapStyle, setMapStyle] = useState("dark");
+  const [mapSearch, setMapSearch] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [inspectedArea, setInspectedArea] = useState("");
+  const [resetSignal, setResetSignal] = useState(0);
+
+  const filterMenuRef = useRef(null);
+  const noteMenuRef = useRef(null);
+  const searchWrapRef = useRef(null);
   const limit = 25;
+
+  const toggleFlip = (id) => {
+    setFlippedCards((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  useEffect(() => {
+    if (!filtersOpen && !noteOpen && !searchFocused) return undefined;
+    const onMouseDown = (event) => {
+      if (filtersOpen && filterMenuRef.current && !filterMenuRef.current.contains(event.target)) {
+        setFiltersOpen(false);
+      }
+      if (noteOpen && noteMenuRef.current && !noteMenuRef.current.contains(event.target)) {
+        setNoteOpen(false);
+      }
+      if (searchFocused && searchWrapRef.current && !searchWrapRef.current.contains(event.target)) {
+        setSearchFocused(false);
+      }
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setFiltersOpen(false);
+        setNoteOpen(false);
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [filtersOpen, noteOpen, searchFocused]);
 
   const yearOptions = useMemo(() => [...(filters?.years || [])].sort((a, b) => b - a), [filters]);
   const sourceOptions = useMemo(() => (filters?.sources || []).map((s) => s.source), [filters]);
@@ -58,11 +192,14 @@ export default function GeographyView({ filters }) {
     setAreaScope(nextScope);
     setOffset(0);
     setSelectedAreas([]);
+    setInspectedArea("");
+    setMapSearch("");
+    setSearchFocused(false);
+    setResetSignal((n) => n + 1);
     if (nextScope === "regions") {
       setContinent("");
       setEmberRegion("");
       setMembership("");
-      setShowMap(false);
     }
   };
 
@@ -101,28 +238,81 @@ export default function GeographyView({ filters }) {
     ]
   );
 
-  // Separate full-country payload only when user opens the map
+  // Full scope payload always loaded so ALL countries / regions have searchable clickable map pins
   const mapQuery = useApiQuery(
     (signal) =>
       fetchRankings(
         {
-          area_scope: "countries",
+          area_scope: areaScope,
           year,
           compare_year: effectiveCompare,
           fixed_panel: Boolean(effectiveCompare),
           source,
           metric,
-          continent,
-          ember_region: emberRegion,
-          membership,
+          sort_order: sortOrder,
+          continent: areaScope === "countries" ? continent : undefined,
+          ember_region: areaScope === "countries" ? emberRegion : undefined,
+          membership: areaScope === "countries" ? membership : undefined,
           include_tiny_systems: includeTiny,
-          limit: 250,
+          limit: areaScope === "countries" ? 250 : 50,
           offset: 0,
         },
         signal
       ),
-    [year, effectiveCompare, source, metric, continent, emberRegion, membership, includeTiny],
-    showMap && areaScope === "countries"
+    [
+      areaScope,
+      year,
+      effectiveCompare,
+      source,
+      metric,
+      sortOrder,
+      continent,
+      emberRegion,
+      membership,
+      includeTiny,
+    ]
+  );
+
+  const data = rankingsQuery.data;
+  const mapItems = useMemo(() => mapQuery.data?.items || data?.items || [], [mapQuery.data, data]);
+
+  const activeInspectedArea = useMemo(() => {
+    if (inspectedArea) {
+      const exists = mapItems.some((i) => i.area === inspectedArea);
+      if (exists || mapItems.length === 0) return inspectedArea;
+    }
+    return mapItems[0]?.area || data?.items?.[0]?.area || "";
+  }, [inspectedArea, mapItems, data]);
+
+  const inspectedRow = useMemo(
+    () => mapItems.find((i) => i.area === activeInspectedArea) || null,
+    [mapItems, activeInspectedArea]
+  );
+
+  const inspectedFilterMeta = useMemo(() => {
+    if (!activeInspectedArea) return null;
+    const pool = [...(filters?.countries || []), ...(filters?.regions || [])];
+    return pool.find((a) => a.area === activeInspectedArea) || null;
+  }, [filters, activeInspectedArea]);
+
+  const detailYear = useMemo(() => {
+    const maxYr = inspectedFilterMeta?.last_year || inspectedRow?.last_observation_year || year;
+    const minYr = inspectedFilterMeta?.first_year || 1985;
+    return Math.max(minYr, Math.min(year, maxYr));
+  }, [year, inspectedFilterMeta, inspectedRow]);
+
+  const areaDetailQuery = useApiQuery(
+    (signal) =>
+      fetchOverview(
+        {
+          area: activeInspectedArea,
+          year: detailYear,
+          fixed_panel: true,
+        },
+        signal
+      ),
+    [activeInspectedArea, detailYear],
+    Boolean(activeInspectedArea)
   );
 
   const compareMetric =
@@ -150,6 +340,31 @@ export default function GeographyView({ filters }) {
     selectedAreas.length > 0
   );
 
+  const searchMatches = useMemo(() => {
+    const q = mapSearch.trim().toLowerCase();
+    if (!q) return mapItems.slice(0, 8);
+    return mapItems
+      .filter(
+        (item) =>
+          item.area.toLowerCase().includes(q) ||
+          (item.iso3_code && item.iso3_code.toLowerCase().includes(q))
+      )
+      .slice(0, 8);
+  }, [mapItems, mapSearch]);
+
+  const handleSelectArea = (areaName) => {
+    setInspectedArea(areaName);
+    setMapSearch("");
+    setSearchFocused(false);
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === "Enter" && searchMatches.length > 0) {
+      e.preventDefault();
+      handleSelectArea(searchMatches[0].area);
+    }
+  };
+
   const toggleSelectedArea = (areaName) => {
     setSelectedAreas((prev) => {
       if (prev.includes(areaName)) return prev.filter((a) => a !== areaName);
@@ -158,213 +373,302 @@ export default function GeographyView({ filters }) {
     });
   };
 
-  const data = rankingsQuery.data;
   const metricLabel = METRIC_OPTIONS.find((m) => m.key === metric)?.label || metric;
   const unit = data?.units?.[metric] || "";
+  const top3 = mapItems.slice(0, 3);
+  const topLeader = mapItems[0] || null;
+  const areaDetail = areaDetailQuery.data;
+  const donutData = useMemo(() => buildMixDonutData(areaDetail?.kpis), [areaDetail]);
+  const narrative = useMemo(
+    () => buildAreaNarrative(areaDetail, inspectedRow),
+    [areaDetail, inspectedRow]
+  );
+
+  const shareBars = useMemo(() => {
+    if (!areaDetail?.kpis) return [];
+    const k = areaDetail.kpis;
+    const ws =
+      k.solar_share_pct !== null && k.solar_share_pct !== undefined &&
+      k.wind_share_pct !== null && k.wind_share_pct !== undefined
+        ? Number(k.solar_share_pct) + Number(k.wind_share_pct)
+        : null;
+    return [
+      { label: "Clean share", val: k.clean_share_pct, color: "#34d399" },
+      { label: "Renewables", val: k.renewables_share_pct, color: "#2dd4bf" },
+      { label: "Wind & Solar", val: ws, color: "#38bdf8" },
+      { label: "Fossil share", val: k.fossil_share_pct, color: "#f97316" },
+      { label: "Coal share", val: k.coal_share_pct, color: SOURCE_COLORS.Coal || "#ea580c" },
+    ].filter((b) => b.val !== null && b.val !== undefined && !Number.isNaN(Number(b.val)));
+  }, [areaDetail]);
+
+  const isComparingInspected = activeInspectedArea && selectedAreas.includes(activeInspectedArea);
 
   return (
     <section aria-labelledby="geo-heading">
-      <div className="view-header">
+      <div className="view-header view-header--with-action">
         <h2 id="geo-heading" className="view-title">
           Geography Comparison
         </h2>
-        <p className="view-lead">
-          Rank countries/economies separately from overlapping regions/groups. Every row shows its
-          last observation year so gaps are never hidden.
-        </p>
-      </div>
 
-      <div className="controls-bar" role="region" aria-label="Geography comparison filters">
-        <div className="control-group">
-          <span className="control-label">Scope</span>
-          <div className="segmented" role="group" aria-label="Area scope switch">
+        <div className="view-header-actions">
+          {data?.coverage ? (
+            <div className="filter-dropdown-wrap" ref={noteMenuRef}>
+              <button
+                type="button"
+                className="filter-dropdown-btn note-dropdown-btn"
+                aria-expanded={noteOpen}
+                aria-controls="geo-note-panel"
+                onClick={() => {
+                  setNoteOpen((open) => !open);
+                  setFiltersOpen(false);
+                }}
+              >
+                {areaScope === "regions" || data.coverage.includes_provisional_year ? (
+                  <span className="note-dot" aria-hidden="true" />
+                ) : null}
+                <span>Note</span>
+                <span className="filter-dropdown-caret" aria-hidden="true">
+                  {noteOpen ? "▴" : "▾"}
+                </span>
+              </button>
+
+              {noteOpen ? (
+                <div
+                  id="geo-note-panel"
+                  className="filter-dropdown-panel note-dropdown-panel"
+                  role="region"
+                  aria-label="Coverage and data notes"
+                >
+                  <CoverageBanner coverage={data.coverage} label={`${areaScope} · ${source}`} />
+                  {data.notes && data.notes.length > 0 ? (
+                    <div className="banner banner-info" role="note" style={{ marginTop: "10px" }}>
+                      {data.notes.join(" ")}
+                    </div>
+                  ) : null}
+                  {areaScope === "regions" ? (
+                    <div className="banner banner-warn" role="note" style={{ marginTop: "10px" }}>
+                      <strong>No group total shown:</strong> Regions overlap (e.g., G20, OECD, EU,
+                      Asia, World) and are never added together.
+                    </div>
+                  ) : null}
+                  <div className="filter-dropdown-footer" style={{ justifyContent: "flex-end" }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setNoteOpen(false)}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="filter-dropdown-wrap" ref={filterMenuRef}>
             <button
               type="button"
-              aria-pressed={areaScope === "countries"}
-              onClick={() => handleScopeChange("countries")}
+              className="filter-dropdown-btn"
+              aria-expanded={filtersOpen}
+              aria-controls="geo-filters-panel"
+              onClick={() => {
+                setFiltersOpen((open) => !open);
+                setNoteOpen(false);
+              }}
             >
-              Countries only
+              <span>Filters</span>
+              <span className="filter-dropdown-caret" aria-hidden="true">
+                {filtersOpen ? "▴" : "▾"}
+              </span>
             </button>
-            <button
-              type="button"
-              aria-pressed={areaScope === "regions"}
-              onClick={() => handleScopeChange("regions")}
-            >
-              Regions &amp; groups
-            </button>
+
+            {filtersOpen ? (
+              <div
+                id="geo-filters-panel"
+                className="filter-dropdown-panel"
+                role="region"
+                aria-label="Geography comparison filters"
+              >
+                <div className="filter-dropdown-grid">
+                  <div className="control-group">
+                    <label htmlFor="geo-year">Year</label>
+                    <select
+                      id="geo-year"
+                      value={year}
+                      onChange={(e) => {
+                        setYear(Number(e.target.value));
+                        setOffset(0);
+                      }}
+                    >
+                      {yearOptions.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                          {y === filters?.provisional_year ? " (prov.)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="control-group">
+                    <label htmlFor="geo-compare">Compare yr</label>
+                    <select
+                      id="geo-compare"
+                      value={compareYear}
+                      onChange={(e) => {
+                        setCompareYear(e.target.value);
+                        setOffset(0);
+                      }}
+                    >
+                      <option value="">None</option>
+                      {yearOptions.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="control-group">
+                    <label htmlFor="geo-source">Source</label>
+                    <select
+                      id="geo-source"
+                      value={source}
+                      onChange={(e) => {
+                        setSource(e.target.value);
+                        setOffset(0);
+                      }}
+                    >
+                      {sourceOptions.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="control-group">
+                    <label htmlFor="geo-metric">Metric</label>
+                    <select
+                      id="geo-metric"
+                      value={metric}
+                      onChange={(e) => {
+                        setMetric(e.target.value);
+                        setOffset(0);
+                      }}
+                    >
+                      {METRIC_OPTIONS.map((m) => (
+                        <option key={m.key} value={m.key}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="control-group">
+                    <label htmlFor="geo-sort">Order</label>
+                    <select
+                      id="geo-sort"
+                      value={sortOrder}
+                      onChange={(e) => {
+                        setSortOrder(e.target.value);
+                        setOffset(0);
+                      }}
+                    >
+                      <option value="desc">Highest first</option>
+                      <option value="asc">Lowest first</option>
+                    </select>
+                  </div>
+
+                  {areaScope === "countries" ? (
+                    <>
+                      <div className="control-group">
+                        <label htmlFor="geo-continent">Continent</label>
+                        <select
+                          id="geo-continent"
+                          value={continent}
+                          onChange={(e) => {
+                            setContinent(e.target.value);
+                            setOffset(0);
+                          }}
+                        >
+                          <option value="">All continents</option>
+                          {(filters?.continents || []).map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="control-group">
+                        <label htmlFor="geo-ember-region">Ember region</label>
+                        <select
+                          id="geo-ember-region"
+                          value={emberRegion}
+                          onChange={(e) => {
+                            setEmberRegion(e.target.value);
+                            setOffset(0);
+                          }}
+                        >
+                          <option value="">All Ember regions</option>
+                          {(filters?.ember_regions || []).map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="control-group">
+                        <label htmlFor="geo-membership">Membership flag (current)</label>
+                        <select
+                          id="geo-membership"
+                          value={membership}
+                          onChange={(e) => {
+                            setMembership(e.target.value);
+                            setOffset(0);
+                          }}
+                        >
+                          <option value="">None</option>
+                          {(filters?.membership_flags || []).map((m) => (
+                            <option key={m.key} value={m.key}>
+                              {m.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+
+                <div className="filter-dropdown-footer">
+                  {areaScope === "countries" ? (
+                    <label className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={includeTiny}
+                        onChange={(e) => {
+                          setIncludeTiny(e.target.checked);
+                          setOffset(0);
+                        }}
+                      />
+                      Include tiny systems (&lt; 1 TWh)
+                    </label>
+                  ) : (
+                    <span className="ov-kpi-subcaption">Overlapping regions mode</span>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setFiltersOpen(false)}
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
-
-        <div className="control-group" style={{ minWidth: "100px" }}>
-          <label htmlFor="geo-year">Year</label>
-          <select
-            id="geo-year"
-            value={year}
-            onChange={(e) => {
-              setYear(Number(e.target.value));
-              setOffset(0);
-            }}
-          >
-            {yearOptions.map((y) => (
-              <option key={y} value={y}>
-                {y}
-                {y === filters?.provisional_year ? " (prov.)" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="control-group" style={{ minWidth: "110px" }}>
-          <label htmlFor="geo-compare">Compare yr</label>
-          <select
-            id="geo-compare"
-            value={compareYear}
-            onChange={(e) => {
-              setCompareYear(e.target.value);
-              setOffset(0);
-            }}
-          >
-            <option value="">None</option>
-            {yearOptions.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="control-group" style={{ minWidth: "160px" }}>
-          <label htmlFor="geo-source">Source</label>
-          <select
-            id="geo-source"
-            value={source}
-            onChange={(e) => {
-              setSource(e.target.value);
-              setOffset(0);
-            }}
-          >
-            {sourceOptions.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="control-group" style={{ minWidth: "200px" }}>
-          <label htmlFor="geo-metric">Metric</label>
-          <select
-            id="geo-metric"
-            value={metric}
-            onChange={(e) => {
-              setMetric(e.target.value);
-              setOffset(0);
-            }}
-          >
-            {METRIC_OPTIONS.map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="control-group" style={{ minWidth: "105px" }}>
-          <label htmlFor="geo-sort">Order</label>
-          <select
-            id="geo-sort"
-            value={sortOrder}
-            onChange={(e) => {
-              setSortOrder(e.target.value);
-              setOffset(0);
-            }}
-          >
-            <option value="desc">Highest first</option>
-            <option value="asc">Lowest first</option>
-          </select>
-        </div>
-
-        {areaScope === "countries" ? (
-          <>
-            <div className="control-group">
-              <label htmlFor="geo-continent">Continent</label>
-              <select
-                id="geo-continent"
-                value={continent}
-                onChange={(e) => {
-                  setContinent(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                <option value="">All continents</option>
-                {(filters?.continents || []).map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="control-group">
-              <label htmlFor="geo-ember-region">Ember region</label>
-              <select
-                id="geo-ember-region"
-                value={emberRegion}
-                onChange={(e) => {
-                  setEmberRegion(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                <option value="">All Ember regions</option>
-                {(filters?.ember_regions || []).map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="control-group">
-              <label htmlFor="geo-membership">Membership flag (current)</label>
-              <select
-                id="geo-membership"
-                value={membership}
-                onChange={(e) => {
-                  setMembership(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                <option value="">None</option>
-                {(filters?.membership_flags || []).map((m) => (
-                  <option key={m.key} value={m.key}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={includeTiny}
-                onChange={(e) => {
-                  setIncludeTiny(e.target.checked);
-                  setOffset(0);
-                }}
-              />
-              Include tiny systems (&lt; 1 TWh)
-            </label>
-
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={showMap}
-              onClick={() => setShowMap((prev) => !prev)}
-            >
-              {showMap ? "Hide world map" : "Show world map"}
-            </button>
-          </>
-        ) : null}
       </div>
 
       {rankingsQuery.loading && !data ? <LoadingState message="Loading rankings…" /> : null}
@@ -373,250 +677,699 @@ export default function GeographyView({ filters }) {
       ) : null}
 
       {data ? (
-        <>
-          <CoverageBanner coverage={data.coverage} label={`${areaScope} · ${source}`} />
-
-          {data.notes && data.notes.length > 0 ? (
-            <div className="banner banner-info" role="note">
-              {data.notes.join(" ")}
+        <div className="ov-bento-layout geo-bento-layout">
+          {/* Left Main Column */}
+          <div className="ov-bento-main">
+            {/* Row 1: 4 3D Click-to-Flip KPI Cards */}
+            <div className="ov-kpi-row" aria-label="Geography summary KPIs">
+              <FlipKpiCard
+                label={areaScope === "countries" ? "Countries ranked" : "Regions ranked"}
+                value={String(data.pagination.total_count)}
+                subCaption={
+                  areaScope === "countries"
+                    ? `${data.excluded_tiny_systems_count || 0} tiny excluded`
+                    : "Overlapping groups"
+                }
+                formula={areaScope === "countries" ? "Distinct countries/economies" : "Regions & blocs"}
+                explanation={
+                  areaScope === "countries"
+                    ? "Countries are kept strictly separate from overlapping regions like World, EU, G20, and OECD to avoid double counting."
+                    : "Regions overlap (e.g., Germany appears inside EU, Europe, OECD, G7, G20, and World). Inspect each individually."
+                }
+                flipped={Boolean(flippedCards.ranked)}
+                onToggle={() => toggleFlip("ranked")}
+              />
+              <FlipKpiCard
+                label={areaScope === "countries" ? "Group generation" : "Group total"}
+                value={
+                  areaScope === "countries" && data.group_summary
+                    ? formatNumber(data.group_summary.total_generation_twh, 1)
+                    : "Not summed"
+                }
+                unit={areaScope === "countries" && data.group_summary ? "TWh" : ""}
+                subCaption={
+                  areaScope === "countries" && data.group_summary
+                    ? `${data.group_summary.country_count} countries`
+                    : "No group total shown"
+                }
+                formula={areaScope === "countries" ? "Σ country generation" : "No aggregation"}
+                explanation={
+                  areaScope === "countries"
+                    ? "Sum of reported generation across the filtered countries only. Never mixes in regional summary rows."
+                    : "No group total shown: Regions overlap (e.g., G20, OECD, EU, Asia, World) and are never added together."
+                }
+                flipped={Boolean(flippedCards.groupGen)}
+                onToggle={() => toggleFlip("groupGen")}
+              />
+              <FlipKpiCard
+                label="Group intensity"
+                value={
+                  areaScope === "countries" && data.group_summary
+                    ? formatNumber(data.group_summary.group_intensity_gco2e_per_kwh, 0)
+                    : "Per-region"
+                }
+                unit={areaScope === "countries" && data.group_summary ? "gCO2e/kWh" : ""}
+                subCaption={
+                  areaScope === "countries" ? "Weighted sum/sum" : "Select a region pin"
+                }
+                formula="Σ emissions ÷ Σ generation"
+                explanation="Weighted intensity divides summed emissions by summed generation (never an unweighted mean of country intensities)."
+                flipped={Boolean(flippedCards.intensity)}
+                onToggle={() => toggleFlip("intensity")}
+              />
+              <FlipKpiCard
+                label={sortOrder === "desc" ? "#1 Top leader" : "#1 Lowest value"}
+                value={topLeader ? formatNumber(topLeader.value, 1) : "—"}
+                unit={unit}
+                subCaption={topLeader ? topLeader.area : "No rows"}
+                formula={metricLabel}
+                explanation={
+                  topLeader
+                    ? `${topLeader.area} leads the current view (${formatNumber(topLeader.generation_twh, 1)} TWh gen, ${formatNumber(topLeader.emissions_intensity_gco2e_per_kwh, 0)} gCO2e/kWh, last yr ${topLeader.last_observation_year}).`
+                    : "No matching geographies for the active filter set."
+                }
+                flipped={Boolean(flippedCards.leader)}
+                onToggle={() => toggleFlip("leader")}
+              />
             </div>
-          ) : null}
 
-          {areaScope === "countries" && data.group_summary ? (
-            <div className="banner" role="region" aria-label="Filtered countries group summary">
-              <strong>Filtered countries total ({data.group_summary.country_count} countries):</strong>{" "}
-              Generation <span className="num">{formatNumber(data.group_summary.total_generation_twh, 1)}</span> TWh · Emissions{" "}
-              <span className="num">{formatNumber(data.group_summary.total_emissions_mtco2e, 1)}</span> MtCO2e · Group intensity{" "}
-              <span className="num">
-                {formatNumber(data.group_summary.group_intensity_gco2e_per_kwh, 0)}
-              </span>{" "}
-              gCO2e/kWh (sum/sum)
-            </div>
-          ) : (
-            <div className="banner banner-warn" role="note">
-              <strong>No group total shown:</strong> Regions overlap (e.g., G20, OECD, EU, Asia,
-              World) and are never added together.
-            </div>
-          )}
+            {/* Row 2: Hero Interactive World Map Card */}
+            <div className="card geo-map-card">
+              <div className="geo-map-toolbar">
+                <div>
+                  <h3 className="card-title" style={{ margin: 0 }}>
+                    Interactive World Map — {source} ({year})
+                  </h3>
+                  <p className="card-subtitle" style={{ margin: "2px 0 0" }}>
+                    Search any country or region, zoom/pan freely, and click any pin icon for full
+                    analysis.
+                  </p>
+                </div>
 
-          {showMap && areaScope === "countries" ? (
-            <div className="card" style={{ marginBottom: "16px" }}>
-              <h3 className="card-title">
-                World map — {source}: {metricLabel} ({year})
-              </h3>
-              <p className="card-subtitle">
-                Plotly geo bundle loaded lazily on demand. Hover over a country for exact values
-                and last observation year.
-              </p>
-              {mapQuery.loading ? (
-                <LoadingState message="Loading map data…" />
-              ) : mapQuery.error ? (
-                <ErrorState error={mapQuery.error} onRetry={mapQuery.refetch} />
+                <div className="geo-toolbar-controls">
+                  <div className="segmented" role="group" aria-label="Area scope switch">
+                    <button
+                      type="button"
+                      aria-pressed={areaScope === "countries"}
+                      onClick={() => handleScopeChange("countries")}
+                    >
+                      Countries only
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={areaScope === "regions"}
+                      onClick={() => handleScopeChange("regions")}
+                    >
+                      Regions &amp; groups
+                    </button>
+                  </div>
+
+                  <div className="segmented" role="group" aria-label="Map style">
+                    {["dark", "street", "satellite"].map((styleKey) => (
+                      <button
+                        key={styleKey}
+                        type="button"
+                        aria-pressed={mapStyle === styleKey}
+                        onClick={() => setMapStyle(styleKey)}
+                      >
+                        {styleKey.charAt(0).toUpperCase() + styleKey.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn geo-reset-btn"
+                    onClick={() => setResetSignal((n) => n + 1)}
+                    title="Reset map zoom to world view"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              {/* Search Bar + Quick Metric Picker */}
+              <div className="geo-map-search-bar">
+                <div className="geo-search-wrap" ref={searchWrapRef}>
+                  <span className="geo-search-icon" aria-hidden="true">
+                    ⌕
+                  </span>
+                  <input
+                    type="search"
+                    className="geo-search-input"
+                    aria-label="Search country or region on map"
+                    placeholder={
+                      areaScope === "countries"
+                        ? "Search country or ISO-3 (e.g., Nigeria, China, DEU, Japan)…"
+                        : "Search region or bloc (e.g., Europe, EU, G20, Africa, World)…"
+                    }
+                    value={mapSearch}
+                    onFocus={() => setSearchFocused(true)}
+                    onChange={(e) => {
+                      setMapSearch(e.target.value);
+                      setSearchFocused(true);
+                    }}
+                    onKeyDown={handleSearchKeyDown}
+                  />
+
+                  {searchFocused && searchMatches.length > 0 ? (
+                    <ul className="geo-search-dropdown" role="listbox" aria-label="Matching areas">
+                      {searchMatches.map((item) => (
+                        <li key={item.area} role="option" aria-selected={item.area === activeInspectedArea}>
+                          <button
+                            type="button"
+                            className={`geo-search-item${item.area === activeInspectedArea ? " is-active" : ""}`}
+                            onClick={() => handleSelectArea(item.area)}
+                          >
+                            <span className="geo-search-item-left">
+                              <span className="geo-pin-mini" aria-hidden="true" />
+                              <strong>{item.area}</strong>
+                              {item.iso3_code ? (
+                                <span className="geo-iso-pill">{item.iso3_code}</span>
+                              ) : null}
+                            </span>
+                            <span className="geo-search-item-right num">
+                              #{item.rank} · {formatNumber(item.value, 1)} {unit}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+
+                <select
+                  className="geo-quick-metric"
+                  aria-label="Quick map metric selector"
+                  value={metric}
+                  onChange={(e) => {
+                    setMetric(e.target.value);
+                    setOffset(0);
+                  }}
+                >
+                  {METRIC_OPTIONS.map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {mapQuery.loading && mapItems.length === 0 ? (
+                <LoadingState message="Loading map pins…" />
               ) : (
                 <Suspense fallback={<LoadingState message="Loading interactive world map…" />}>
-                  <ChoroplethMap
-                    items={mapQuery.data?.items || []}
+                  <InteractiveWorldMap
+                    items={mapItems}
+                    areaScope={areaScope}
+                    metric={metric}
                     metricLabel={metricLabel}
                     unit={unit}
                     year={year}
+                    selectedArea={activeInspectedArea}
+                    onSelectArea={handleSelectArea}
+                    mapStyle={mapStyle}
+                    resetSignal={resetSignal}
                   />
                 </Suspense>
               )}
-              <ChartExplainer
-                measures={`Country-level ${source} mapped by ISO-3 code using ${metricLabel} in ${year}.`}
-                solves="Reveals geographic concentration and regional leaders across up to 209 countries/economies without mixing in overlapping region rows."
-                shows={`Maps ${mapQuery.data?.items?.filter((i) => i.iso3_code && i.value !== null).length ?? 0} countries with valid ISO-3 codes and reported values.`}
-                watchOuts="Missing grey countries mean no reported row (not zero). Static EU/G20/OECD/ASEAN filters reflect current membership across all years."
-              />
             </div>
-          ) : null}
 
-          {data.items.length === 0 ? (
-            <EmptyState />
-          ) : (
-            <div className="card">
-              <div className="chart-header">
-                <div>
-                  <h3 className="card-title">
-                    Ranked {areaScope === "countries" ? "countries & economies" : "regions & groups"}
-                  </h3>
-                  <p className="card-subtitle" style={{ marginBottom: 0 }}>
-                    Select up to 5 rows using the checkboxes to plot a multi-area trend comparison
-                    below.
-                  </p>
+            {/* Row 3: 3 "Top Country / Region" Leader Cards */}
+            {top3.length > 0 ? (
+              <div className="geo-top3-row" aria-label="Top 3 ranked areas">
+                {top3.map((item, idx) => {
+                  const isActive = item.area === activeInspectedArea;
+                  const dotColors = ["#34d399", "#38bdf8", "#f59e0b"];
+                  return (
+                    <button
+                      key={item.area}
+                      type="button"
+                      className={`card geo-top3-card${isActive ? " is-active" : ""}`}
+                      onClick={() => handleSelectArea(item.area)}
+                      aria-pressed={isActive}
+                    >
+                      <span className="geo-top3-head">
+                        <span className="geo-top3-eyebrow">
+                          Top {areaScope === "countries" ? "Country" : "Region"} #{item.rank}
+                        </span>
+                        <span className="badge badge-muted num">
+                          {item.iso3_code || item.last_observation_year}
+                        </span>
+                      </span>
+                      <span className="geo-top3-val-row">
+                        <strong className="geo-top3-val num">{formatNumber(item.value, 1)}</strong>
+                        {unit ? <span className="geo-top3-unit">{unit}</span> : null}
+                      </span>
+                      <span className="geo-top3-name">
+                        <span
+                          className="geo-top3-dot"
+                          style={{ background: dotColors[idx % dotColors.length] }}
+                          aria-hidden="true"
+                        />
+                        <strong>{item.area}</strong>
+                      </span>
+                      <span className="geo-top3-foot num">
+                        <span>{formatNumber(item.generation_twh, 1)} TWh gen</span>
+                        <span>{formatNumber(item.emissions_intensity_gco2e_per_kwh, 0)} g/kWh</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {/* Row 4: Ranked Table + Multi-Area Comparison */}
+            {data.items.length === 0 ? (
+              <EmptyState />
+            ) : (
+              <div className="card ov-bottom-card">
+                <div className="chart-header">
+                  <div>
+                    <h3 className="card-title">
+                      Ranked {areaScope === "countries" ? "countries & economies" : "regions & groups"}
+                    </h3>
+                    <p className="card-subtitle" style={{ marginBottom: 0 }}>
+                      Click any area name to fly the map pin &amp; inspect full analysis, or tick up
+                      to 5 checkboxes to compare trends below.
+                    </p>
+                  </div>
+                  {selectedAreas.length > 0 ? (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setSelectedAreas([])}
+                    >
+                      Clear comparison ({selectedAreas.length})
+                    </button>
+                  ) : null}
                 </div>
-                {selectedAreas.length > 0 ? (
+
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <caption>
+                      {source} ranked by {metricLabel} ({year})
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Compare</th>
+                        <th scope="col" className="align-right">
+                          Rank
+                        </th>
+                        <th scope="col">Area</th>
+                        <th scope="col">ISO-3</th>
+                        <th scope="col" className="align-right">
+                          Last yr
+                        </th>
+                        <th scope="col" className="align-right">
+                          {metricLabel}
+                        </th>
+                        <th scope="col" className="align-right">
+                          Generation (TWh)
+                        </th>
+                        <th scope="col" className="align-right">
+                          Intensity (gCO2e/kWh)
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.items.map((row) => {
+                        const checked = selectedAreas.includes(row.area);
+                        const isInspected = row.area === activeInspectedArea;
+                        return (
+                          <tr
+                            key={row.area}
+                            className={[
+                              row.is_tiny_system ? "row-warning" : "",
+                              isInspected ? "geo-row-selected" : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ") || undefined}
+                          >
+                            <td>
+                              <input
+                                type="checkbox"
+                                aria-label={`Compare ${row.area}`}
+                                checked={checked}
+                                disabled={!checked && selectedAreas.length >= 5}
+                                onChange={() => toggleSelectedArea(row.area)}
+                              />
+                            </td>
+                            <td className="align-right num">{row.rank}</td>
+                            <td>
+                              <button
+                                type="button"
+                                className="geo-area-link-btn"
+                                onClick={() => handleSelectArea(row.area)}
+                              >
+                                <strong>{row.area}</strong>
+                              </button>{" "}
+                              {row.is_tiny_system ? (
+                                <span className="badge badge-warn">Tiny &lt;1 TWh</span>
+                              ) : null}
+                            </td>
+                            <td className="num">{row.iso3_code || "—"}</td>
+                            <td className="align-right num">{row.last_observation_year}</td>
+                            <td className="align-right num">{formatNumber(row.value, 2)}</td>
+                            <td className="align-right num">{formatNumber(row.generation_twh, 1)}</td>
+                            <td className="align-right num">
+                              {formatNumber(row.emissions_intensity_gco2e_per_kwh, 0)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="pagination-bar">
+                  <span>
+                    Showing {data.pagination.offset + 1}–
+                    {data.pagination.offset + data.pagination.returned_count} of{" "}
+                    {data.pagination.total_count}
+                  </span>
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={offset === 0}
+                      onClick={() => setOffset((o) => Math.max(0, o - limit))}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={offset + limit >= data.pagination.total_count}
+                      onClick={() => setOffset((o) => o + limit)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: "14px" }}>
+                  <ChartExplainer
+                    measures={`${source} ranked by ${metricLabel} across ${areaScope === "countries" ? "countries/economies" : "regions & groups"} in ${year}.`}
+                    solves="Separates individual countries from overlapping regional totals while letting you locate, zoom, and diagnose any electricity system on the map."
+                    shows={`Displays ${mapItems.length} interactive map pins and ${data.pagination.total_count} ranked ${areaScope}.`}
+                    watchOuts="Static EU/G20/OECD/ASEAN filters reflect current membership across all years. Every row shows its last observation year so reporting gaps stay visible."
+                  />
+                </div>
+              </div>
+            )}
+
+            {selectedAreas.length > 0 ? (
+              <div className="card ov-bottom-card">
+                <h3 className="card-title">
+                  Multi-area comparison: {source} ({compareMetric})
+                </h3>
+                {compareQuery.loading ? <LoadingState message="Loading comparison chart…" /> : null}
+                {compareQuery.error ? (
+                  <ErrorState error={compareQuery.error} onRetry={compareQuery.refetch} />
+                ) : null}
+                {compareQuery.data ? (
+                  <>
+                    <CoverageBanner
+                      coverage={compareQuery.data.coverage}
+                      label={selectedAreas.join(", ")}
+                    />
+                    <div className="chart-container" style={{ marginTop: "12px" }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart
+                          data={compareQuery.data.points}
+                          margin={{ top: 10, right: 20, bottom: 8, left: 8 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.14)" />
+                          <XAxis dataKey="year" tick={{ fontSize: 12, fill: "#94a3b8" }} />
+                          <YAxis tick={{ fontSize: 12, fill: "#94a3b8" }} />
+                          <Tooltip
+                            contentStyle={DARK_TOOLTIP_STYLE}
+                            formatter={(val, name) => [
+                              val === null || val === undefined ? "—" : formatNumber(val, 2),
+                              name,
+                            ]}
+                          />
+                          <Legend wrapperStyle={{ fontSize: "0.78rem", color: "#cbd5e1" }} />
+                          {compareQuery.data.areas.map((a, idx) => (
+                            <Line
+                              key={a}
+                              type="monotone"
+                              dataKey={a}
+                              stroke={COMPARISON_PALETTE[idx % COMPARISON_PALETTE.length]}
+                              strokeWidth={2.2}
+                              dot={false}
+                            />
+                          ))}
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <ChartExplainer
+                      measures={`Side-by-side trend of ${source} (${compareMetric}) across ${selectedAreas.join(", ")}.`}
+                      solves="Lets analysts benchmark trajectories directly while surfacing differing final reporting years."
+                      shows={`Tracks ${compareQuery.data.points.length} calendar years across ${compareQuery.data.areas.length} selected ${areaScope}.`}
+                      watchOuts="Check the banner above if selected areas end in different years. Never mix countries and regions."
+                    />
+                    <AccessibleDataTable
+                      caption={`Multi-area comparison (${source}, ${compareMetric})`}
+                      rows={[...compareQuery.data.points].reverse()}
+                      columns={[
+                        { key: "year", label: "Year" },
+                        ...compareQuery.data.areas.map((a) => ({
+                          key: a,
+                          label: a,
+                          format: "number",
+                          decimals: 2,
+                          align: "right",
+                        })),
+                      ]}
+                    />
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Right Rail: Live Full Country / Region Analysis Panel */}
+          <aside className="ov-bento-rail geo-detail-rail" aria-label="Selected area full analysis">
+            {/* Card 1: Selected Area Hero Telemetry */}
+            <div className="card ov-balance-card geo-detail-hero">
+              <div className="ov-rail-head">
+                <span className="geo-detail-title-wrap">
+                  <span className="geo-pin-mini is-pulse" aria-hidden="true" />
+                  <h3 className="card-title" style={{ margin: 0 }}>
+                    {activeInspectedArea || "Select a pin"}
+                  </h3>
+                </span>
+                <span style={{ display: "inline-flex", gap: "5px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {inspectedRow?.iso3_code ? (
+                    <span className="badge badge-muted num">{inspectedRow.iso3_code}</span>
+                  ) : null}
+                  {inspectedRow?.rank ? (
+                    <span className="badge badge-accent num">#{inspectedRow.rank}</span>
+                  ) : null}
+                </span>
+              </div>
+
+              <div className="geo-detail-subrow">
+                <span className="ov-kpi-subcaption num">
+                  {detailYear} data
+                  {inspectedRow?.last_observation_year && inspectedRow.last_observation_year !== year
+                    ? ` (last yr ${inspectedRow.last_observation_year})`
+                    : ""}
+                </span>
+                {activeInspectedArea ? (
                   <button
                     type="button"
-                    className="btn"
-                    onClick={() => setSelectedAreas([])}
+                    className={`btn geo-compare-btn${isComparingInspected ? " btn-primary" : ""}`}
+                    disabled={!isComparingInspected && selectedAreas.length >= 5}
+                    onClick={() => toggleSelectedArea(activeInspectedArea)}
                   >
-                    Clear comparison ({selectedAreas.length})
+                    {isComparingInspected ? "✓ Comparing" : "+ Compare"}
                   </button>
                 ) : null}
               </div>
 
-              <div className="table-scroll">
-                <table className="data-table">
-                  <caption>
-                    {source} ranked by {metricLabel} ({year})
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Compare</th>
-                      <th scope="col" className="align-right">
-                        Rank
-                      </th>
-                      <th scope="col">Area</th>
-                      <th scope="col">ISO-3</th>
-                      <th scope="col" className="align-right">
-                        Last yr
-                      </th>
-                      <th scope="col" className="align-right">
-                        {metricLabel}
-                      </th>
-                      <th scope="col" className="align-right">
-                        Generation (TWh)
-                      </th>
-                      <th scope="col" className="align-right">
-                        Intensity (gCO2e/kWh)
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.items.map((row) => {
-                      const checked = selectedAreas.includes(row.area);
-                      return (
-                        <tr key={row.area} className={row.is_tiny_system ? "row-warning" : undefined}>
-                          <td>
-                            <input
-                              type="checkbox"
-                              aria-label={`Compare ${row.area}`}
-                              checked={checked}
-                              disabled={!checked && selectedAreas.length >= 5}
-                              onChange={() => toggleSelectedArea(row.area)}
-                            />
-                          </td>
-                          <td className="align-right num">{row.rank}</td>
-                          <td>
-                            <strong>{row.area}</strong>{" "}
-                            {row.is_tiny_system ? (
-                              <span className="badge badge-warn">Tiny &lt;1 TWh</span>
-                            ) : null}
-                          </td>
-                          <td className="num">{row.iso3_code || "—"}</td>
-                          <td className="align-right num">{row.last_observation_year}</td>
-                          <td className="align-right num">
-                            {formatNumber(row.value, 2)} {unit && row.value !== null ? "" : ""}
-                          </td>
-                          <td className="align-right num">{formatNumber(row.generation_twh, 1)}</td>
-                          <td className="align-right num">
-                            {formatNumber(row.emissions_intensity_gco2e_per_kwh, 0)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="pagination-bar">
-                <span>
-                  Showing {data.pagination.offset + 1}–
-                  {data.pagination.offset + data.pagination.returned_count} of{" "}
-                  {data.pagination.total_count}
-                </span>
-                <div style={{ display: "flex", gap: "8px" }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={offset === 0}
-                    onClick={() => setOffset((o) => Math.max(0, o - limit))}
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={offset + limit >= data.pagination.total_count}
-                    onClick={() => setOffset((o) => o + limit)}
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {selectedAreas.length > 0 ? (
-            <div className="card stack-gap">
-              <h3 className="card-title">
-                Multi-area comparison: {source} ({compareMetric})
-              </h3>
-              {compareQuery.loading ? <LoadingState message="Loading comparison chart…" /> : null}
-              {compareQuery.error ? (
-                <ErrorState error={compareQuery.error} onRetry={compareQuery.refetch} />
-              ) : null}
-              {compareQuery.data ? (
+              {areaDetailQuery.loading && !areaDetail ? (
+                <LoadingState message={`Loading ${activeInspectedArea} analysis…`} />
+              ) : areaDetailQuery.error ? (
+                <ErrorState error={areaDetailQuery.error} onRetry={areaDetailQuery.refetch} />
+              ) : areaDetail?.kpis ? (
                 <>
-                  <CoverageBanner
-                    coverage={compareQuery.data.coverage}
-                    label={selectedAreas.join(", ")}
-                  />
-                  <div className="chart-container">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart
-                        data={compareQuery.data.points}
-                        margin={{ top: 10, right: 20, bottom: 8, left: 8 }}
-                      >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e4e0d6" />
-                        <XAxis dataKey="year" tick={{ fontSize: 12 }} />
-                        <YAxis tick={{ fontSize: 12 }} />
-                        <Tooltip
-                          formatter={(val, name) => [
-                            val === null || val === undefined ? "—" : formatNumber(val, 2),
-                            name,
-                          ]}
-                        />
-                        <Legend />
-                        {compareQuery.data.areas.map((a, idx) => (
-                          <Line
-                            key={a}
-                            type="monotone"
-                            dataKey={a}
-                            stroke={COMPARISON_PALETTE[idx % COMPARISON_PALETTE.length]}
-                            strokeWidth={2.2}
-                            dot={false}
-                          />
-                        ))}
-                      </LineChart>
-                    </ResponsiveContainer>
+                  <div className="ov-kpi-label" style={{ marginTop: "10px" }}>
+                    Total generation
                   </div>
-                  <ChartExplainer
-                    measures={`Side-by-side trend of ${source} (${compareMetric}) across ${selectedAreas.join(", ")}.`}
-                    solves="Lets analysts benchmark trajectories directly while surfacing differing final reporting years."
-                    shows={`Tracks ${compareQuery.data.points.length} calendar years across ${compareQuery.data.areas.length} selected ${areaScope}.`}
-                    watchOuts="Check the banner above if selected areas end in different years (e.g., Ukraine 2022 vs others 2024/2025). Never mix countries and regions."
-                  />
-                  <AccessibleDataTable
-                    caption={`Multi-area comparison (${source}, ${compareMetric})`}
-                    rows={[...compareQuery.data.points].reverse()}
-                    columns={[
-                      { key: "year", label: "Year" },
-                      ...compareQuery.data.areas.map((a) => ({
-                        key: a,
-                        label: a,
-                        format: "number",
-                        decimals: 2,
-                        align: "right",
-                      })),
-                    ]}
-                  />
+                  <div className="ov-balance-val-row">
+                    <strong className="ov-balance-val num">
+                      {formatNumber(areaDetail.kpis.total_generation_twh, 1)}
+                    </strong>
+                    <span className="ov-balance-unit">TWh</span>
+                  </div>
+                  <DeltaPill value={areaDetail.kpis.total_generation_yoy_twh} unit="TWh" />
+
+                  <div className="ov-balance-divider" />
+
+                  <div className="geo-detail-dual">
+                    <div>
+                      <span className="ov-kpi-label">Emissions</span>
+                      <div className="geo-dual-val num">
+                        {formatNumber(areaDetail.kpis.emissions_mtco2e, 1)}{" "}
+                        <span>MtCO2e</span>
+                      </div>
+                    </div>
+                    <div>
+                      <span className="ov-kpi-label">Intensity</span>
+                      <div className="geo-dual-val num">
+                        {formatNumber(areaDetail.kpis.emissions_intensity_gco2e_per_kwh, 0)}{" "}
+                        <span>g/kWh</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="geo-detail-grid">
+                    <div className="geo-mini-kpi">
+                      <span>Clean share</span>
+                      <strong className="num" style={{ color: "#34d399" }}>
+                        {formatNumber(areaDetail.kpis.clean_share_pct, 1)}%
+                      </strong>
+                    </div>
+                    <div className="geo-mini-kpi">
+                      <span>Renewables</span>
+                      <strong className="num" style={{ color: "#2dd4bf" }}>
+                        {formatNumber(areaDetail.kpis.renewables_share_pct, 1)}%
+                      </strong>
+                    </div>
+                    <div className="geo-mini-kpi">
+                      <span>Fossil share</span>
+                      <strong className="num" style={{ color: "#f97316" }}>
+                        {formatNumber(areaDetail.kpis.fossil_share_pct, 1)}%
+                      </strong>
+                    </div>
+                    <div className="geo-mini-kpi">
+                      <span>Coal share</span>
+                      <strong className="num">
+                        {formatNumber(areaDetail.kpis.coal_share_pct, 1)}%
+                      </strong>
+                    </div>
+                  </div>
                 </>
+              ) : (
+                <p className="ov-kpi-subcaption" style={{ marginTop: "10px" }}>
+                  Click any country or region pin on the map to inspect its full Ember profile.
+                </p>
+              )}
+            </div>
+
+            {/* Card 2: Electricity Mix Donut Chart */}
+            <div className="card geo-donut-card">
+              <div className="ov-rail-head">
+                <h3 className="card-title" style={{ margin: 0 }}>
+                  Electricity mix
+                </h3>
+                <span className="badge badge-muted num">{detailYear}</span>
+              </div>
+
+              {donutData.length > 0 ? (
+                <>
+                  <div className="geo-donut-wrap">
+                    <ResponsiveContainer width="100%" height={190}>
+                      <PieChart>
+                        <Pie
+                          data={donutData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={54}
+                          outerRadius={80}
+                          paddingAngle={2}
+                          stroke="rgba(6, 11, 20, 0.85)"
+                          strokeWidth={2}
+                          isAnimationActive={false}
+                        >
+                          {donutData.map((entry) => (
+                            <Cell key={entry.name} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          contentStyle={DARK_TOOLTIP_STYLE}
+                          formatter={(val, name) => [`${formatNumber(val, 1)}%`, name]}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="geo-donut-center" aria-hidden="true">
+                      <strong className="num">
+                        {formatNumber(areaDetail?.kpis?.clean_share_pct, 0)}%
+                      </strong>
+                      <span>Clean</span>
+                    </div>
+                  </div>
+
+                  <ul className="geo-donut-legend">
+                    {donutData.map((entry) => (
+                      <li key={entry.name}>
+                        <span className="geo-donut-leg-left">
+                          <span className="swatch" style={{ background: entry.color }} />
+                          <span>{entry.name}</span>
+                        </span>
+                        <strong className="num">{formatNumber(entry.value, 1)}%</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="ov-kpi-subcaption" style={{ marginTop: "8px" }}>
+                  Share breakdown unavailable for this selection.
+                </p>
+              )}
+            </div>
+
+            {/* Card 3: Source Bars & Full Analysis Explanation */}
+            <div className="card ov-notes-card">
+              <div className="ov-rail-head" style={{ marginBottom: "8px" }}>
+                <h3 className="card-title" style={{ margin: 0 }}>
+                  Full analysis
+                </h3>
+                <span className="badge badge-muted">Ember API</span>
+              </div>
+
+              {shareBars.length > 0 ? (
+                <div className="geo-share-bars" aria-label="Generation share breakdown bars">
+                  {shareBars.map((bar) => (
+                    <div key={bar.label} className="geo-share-bar-row">
+                      <div className="geo-share-bar-meta">
+                        <span>{bar.label}</span>
+                        <strong className="num">{formatNumber(bar.val, 1)}%</strong>
+                      </div>
+                      <div className="geo-share-bar-track">
+                        <div
+                          className="geo-share-bar-fill"
+                          style={{
+                            width: `${Math.max(0, Math.min(100, Number(bar.val)))}%`,
+                            background: bar.color,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {narrative ? <p className="geo-narrative">{narrative}</p> : null}
+
+              {areaDetail?.annotations && areaDetail.annotations.length > 0 ? (
+                <div className="ov-note-list" style={{ marginTop: "10px" }}>
+                  {areaDetail.annotations.slice(0, 3).map((note, idx) => (
+                    <div key={`${note.title || idx}`} className="ov-note-item">
+                      {note.title ? <h4>{note.title}</h4> : null}
+                      <p>{note.detail || note.text || String(note)}</p>
+                    </div>
+                  ))}
+                </div>
               ) : null}
             </div>
-          ) : null}
-        </>
+          </aside>
+        </div>
       ) : null}
     </section>
   );

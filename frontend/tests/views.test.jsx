@@ -275,9 +275,51 @@ describe("Core views", () => {
       notes: [],
     }));
 
-    render(<GeographyView filters={FILTERS} />);
-    await waitFor(() => expect(screen.getByText("Japan")).toBeInTheDocument());
+    api.fetchOverview.mockImplementation(async (params) => ({
+      area: params.area,
+      year: params.year,
+      compare_year: params.year - 1,
+      fixed_panel_applied: true,
+      kpis: {
+        total_generation_twh: 1000,
+        total_generation_yoy_twh: 25,
+        clean_share_pct: 36.2,
+        renewables_share_pct: 25.1,
+        fossil_share_pct: 63.8,
+        solar_share_pct: 10.5,
+        wind_share_pct: 1.2,
+        coal_share_pct: 30.1,
+        emissions_mtco2e: 450,
+        emissions_intensity_gco2e_per_kwh: 450,
+        net_imports_twh: 0,
+        demand_twh: 1000,
+      },
+      trend: [],
+      annotations: [{ title: "Grid mix", detail: "Illustrative test annotation." }],
+      coverage: {
+        area_scope: "single_area",
+        area_count: 1,
+        country_count: 1,
+        selected_year: params.year,
+        includes_provisional_year: false,
+        provisional_year: 2025,
+        year_min: 2000,
+        year_max: 2025,
+      },
+      units: {},
+    }));
 
+    render(<GeographyView filters={FILTERS} />);
+    await waitFor(() => expect(screen.getAllByText("Japan").length).toBeGreaterThan(0));
+    expect(screen.getByLabelText(/search country or region on map/i)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(api.fetchOverview).toHaveBeenCalledWith(
+        expect.objectContaining({ area: "Japan" }),
+        expect.anything()
+      )
+    );
+
+    await user.click(screen.getByRole("button", { name: /Filters/i }));
     await user.click(screen.getByLabelText(/include tiny systems/i));
     await waitFor(() =>
       expect(api.fetchRankings).toHaveBeenCalledWith(
@@ -288,7 +330,7 @@ describe("Core views", () => {
 
     await user.click(screen.getByRole("button", { name: /regions & groups/i }));
     await waitFor(() =>
-      expect(screen.getByText(/No group total shown/i)).toBeInTheDocument()
+      expect(screen.getAllByText(/No group total shown/i).length).toBeGreaterThan(0)
     );
   });
 
