@@ -219,6 +219,7 @@ describe("Core views", () => {
     await waitFor(() =>
       expect(screen.getByText(/Stackable \(non-overlapping\)/i)).toBeInTheDocument()
     );
+    await user.click(screen.getByRole("button", { name: /Filters/i }));
     await user.selectOptions(screen.getByLabelText(/hierarchy level/i), "mix_fossil_clean");
     await waitFor(() =>
       expect(api.fetchTimeseries).toHaveBeenCalledWith(
@@ -330,6 +331,7 @@ describe("Core views", () => {
       units: { capacity_gw: "GW", generation_twh: "TWh" },
     });
 
+    const user = userEvent.setup();
     render(<CapacityView filters={FILTERS} />);
     await waitFor(() =>
       expect(screen.getAllByText(/>100% proxy/i).length).toBeGreaterThanOrEqual(1)
@@ -337,6 +339,8 @@ describe("Core views", () => {
     expect(
       screen.getAllByText(/rough annual utilisation proxy/i).length
     ).toBeGreaterThanOrEqual(1);
+    await user.click(screen.getByRole("button", { name: /Filters/i }));
+    expect(screen.getByRole("region", { name: /Capacity filters/i })).toBeInTheDocument();
   });
 
   it("DataQualityView renders provenance, filters issues register, and documents extract", async () => {

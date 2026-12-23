@@ -2744,6 +2744,47 @@ a:hover {
   align-items: stretch;
 }
 
+.ov-mid-row--charts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ov-inline-select {
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.ov-inline-select option {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.ov-chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ov-leader-list--scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+@media (max-width: 960px) {
+  .ov-mid-row--charts {
+    grid-template-columns: 1fr;
+  }
+}
+
 .ov-leaders-card {
   border-radius: 14px;
   padding: 16px;
