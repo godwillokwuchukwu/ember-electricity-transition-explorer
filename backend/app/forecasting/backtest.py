@@ -1,6 +1,10 @@
-"""Chronological rolling-origin backtesting, model gating, and forecast pipeline."""
+"""Chronological rolling-origin backtesting, model gating, LRU cache, and forecast pipeline."""
 
 from __future__ import annotations
+
+import threading
+import time
+from collections import OrderedDict
 
 import numpy as np
 
@@ -22,6 +26,32 @@ FORECAST_DISCLAIMER = (
     "Exploratory trend projection only. Policy, weather, fuel prices, investment cycles, "
     "macroeconomic demand drivers, and unverified estimates for provisional 2025 are NOT modelled."
 )
+
+_CACHE_MAX_SIZE = 256
+_FORECAST_CACHE: OrderedDict[tuple, ForecastResponse] = OrderedDict()
+_FORECAST_CACHE_LOCK = threading.Lock()
+
+
+def clear_forecast_cache() -> None:
+    """Clear the bounded in-memory forecast cache."""
+    with _FORECAST_CACHE_LOCK:
+        _FORECAST_CACHE.clear()
+
+
+def _cache_get(key: tuple) -> ForecastResponse | None:
+    with _FORECAST_CACHE_LOCK:
+        hit = _FORECAST_CACHE.get(key)
+        if hit is not None:
+            _FORECAST_CACHE.move_to_end(key)
+        return hit
+
+
+def _cache_set(key: tuple, value: ForecastResponse) -> None:
+    with _FORECAST_CACHE_LOCK:
+        _FORECAST_CACHE[key] = value
+        _FORECAST_CACHE.move_to_end(key)
+        while len(_FORECAST_CACHE) > _CACHE_MAX_SIZE:
+            _FORECAST_CACHE.popitem(last=False)
 
 
 def generate_chronological_origins(
@@ -67,6 +97,7 @@ def compute_metrics(
 def _evaluate_model(
     model_name: str,
     role: str,
+    model_family: str,
     complexity_rank: int,
     y: np.ndarray,
     origins: list[int],
@@ -78,7 +109,8 @@ def _evaluate_model(
     for origin in origins:
         train = y[:origin]
         test = y[origin : origin + bt_horizon]
-        out = fit_predict_model(model_name, train, bt_horizon)
+        # Skip prediction-interval computation during backtesting for huge speedups
+        out = fit_predict_model(model_name, train, bt_horizon, include_intervals=False)
         actual_list.extend(test.tolist())
         pred_list.extend(np.asarray(out.point[: len(test)], dtype=np.float64).tolist())
 
@@ -89,6 +121,7 @@ def _evaluate_model(
     return ModelBenchmark(
         model_name=model_name,
         role=role,  # type: ignore[arg-type]
+        model_family=model_family,  # type: ignore[arg-type]
         complexity_rank=complexity_rank,
         mae=round(mae, 4),
         mase=round(mase, 4) if mase is not None else None,
@@ -110,6 +143,26 @@ def run_forecast_pipeline(
     request: ForecastRequest,
 ) -> ForecastResponse:
     """Validate eligibility, run rolling-origin backtests, gate selection, and project."""
+    t0 = time.perf_counter()
+    sha = repo.get_provenance().sha256
+    cache_key = (
+        sha,
+        request.area,
+        request.target,
+        request.fuel,
+        int(request.horizon),
+        bool(request.include_provisional_2025),
+        round(float(request.min_improvement_margin), 4),
+    )
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached.model_copy(
+            update={
+                "cache_hit": True,
+                "compute_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            }
+        )
+
     df = repo.get_dataframe()
     series = extract_and_validate_series(
         df,
@@ -133,14 +186,14 @@ def run_forecast_pipeline(
     naive_scale = float(np.mean(naive_diffs)) if len(naive_diffs) > 0 else 0.0
 
     baselines = [
-        _evaluate_model("Naive", "baseline", 0, y, origins, bt_horizon, naive_scale),
-        _evaluate_model("Drift", "baseline", 0, y, origins, bt_horizon, naive_scale),
+        _evaluate_model("Naive", "baseline", "Baseline", 0, y, origins, bt_horizon, naive_scale),
+        _evaluate_model("Drift", "baseline", "Baseline", 0, y, origins, bt_horizon, naive_scale),
     ]
     best_baseline = min(baselines, key=lambda m: m.mae)
 
     candidates = [
-        _evaluate_model(name, "candidate", rank, y, origins, bt_horizon, naive_scale)
-        for name, rank in CANDIDATE_MODELS
+        _evaluate_model(name, "candidate", family, rank, y, origins, bt_horizon, naive_scale)
+        for name, rank, family in CANDIDATE_MODELS
     ]
 
     margin = request.min_improvement_margin
@@ -175,7 +228,9 @@ def run_forecast_pipeline(
     if selected_bench is not None:
         selected_bench.selected = True
         status = "forecast_ready"
-        fc_out = fit_predict_model(selected_bench.model_name, y, request.horizon)
+        fc_out = fit_predict_model(
+            selected_bench.model_name, y, request.horizon, include_intervals=True
+        )
         interval_method = fc_out.interval_method
 
         pt_clipped, pt_clip_cnt = _clip_non_negative(fc_out.point)
@@ -208,9 +263,10 @@ def run_forecast_pipeline(
             )
 
         selection_reason = (
-            f"Selected {selected_bench.model_name} (simplest model beating best baseline "
-            f"{best_baseline.model_name} by ≥{margin * 100:.0f}% MAE: "
-            f"{selected_bench.improvement_vs_best_baseline_pct:+.1f}%, {horizon_note})."
+            f"Selected {selected_bench.model_name} ({selected_bench.model_family}) — "
+            f"simplest model beating best baseline {best_baseline.model_name} by "
+            f"≥{margin * 100:.0f}% MAE ({selected_bench.improvement_vs_best_baseline_pct:+.1f}%, "
+            f"{horizon_note})."
         )
         explanation = (
             f"Across {len(origins)} chronological rolling-origin splits ({horizon_note}), "
@@ -232,7 +288,7 @@ def run_forecast_pipeline(
         )
         explanation = (
             "No confident projection line is shown because simpler baselines matched or "
-            "outperformed the statistical models on chronological out-of-sample history. "
+            "outperformed the statistical and ML models on chronological out-of-sample history. "
             "Review the baseline and candidate MAE/MASE scores below."
         )
 
@@ -249,7 +305,8 @@ def run_forecast_pipeline(
         },
     )
 
-    return ForecastResponse(
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    response = ForecastResponse(
         status=status,
         area=series.area,
         area_type=series.area_type,
@@ -282,6 +339,10 @@ def run_forecast_pipeline(
         forecast=forecast_points,
         explanation=explanation,
         disclaimer=FORECAST_DISCLAIMER,
+        compute_ms=elapsed_ms,
+        cache_hit=False,
         coverage=coverage,
         units={series.target: series.metric_unit, "mae": series.metric_unit},
     )
+    _cache_set(cache_key, response)
+    return response

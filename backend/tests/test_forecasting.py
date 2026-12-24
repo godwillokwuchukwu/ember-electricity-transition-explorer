@@ -198,7 +198,7 @@ def test_forecast_insufficient_evidence_on_noisy_flat_series(tmp_path) -> None:
         assert body["selected_model"] is None
         assert body["forecast"] == []
         assert len(body["baselines"]) == 2
-        assert len(body["candidates"]) == 3
+        assert len(body["candidates"]) == 4
 
 
 def test_forecast_clipping_on_declining_series(tmp_path) -> None:
@@ -258,7 +258,16 @@ def test_forecast_real_world_and_germany() -> None:
         assert wb["provisional_point"]["year"] == 2025
         assert wb["provisional_point"]["used_in_fit"] is False
         assert len(wb["baselines"]) == 2
-        assert len(wb["candidates"]) == 3
+        assert len(wb["candidates"]) == 4
+        ml_cands = [c for c in wb["candidates"] if c["model_name"] == "RidgeLagML"]
+        assert len(ml_cands) == 1
+        assert ml_cands[0]["model_family"] == "Machine Learning"
+        w2 = client.post(
+            "/api/forecast",
+            json={"area": "World", "target": "total_generation", "horizon": 5},
+        )
+        assert w2.status_code == 200
+        assert w2.json()["cache_hit"] is True
 
         de = client.post(
             "/api/forecast",

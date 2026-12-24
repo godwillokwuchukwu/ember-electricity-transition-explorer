@@ -228,11 +228,19 @@ export default function ForecastLabView({ filters }) {
                   {data.interval_method}.
                 </p>
               </div>
-              {data.provisional_point && !data.include_provisional_2025 ? (
-                <span className="badge badge-warn">
-                  2025 held out ({formatNumber(data.provisional_point.value, 1)} {data.metric_unit})
-                </span>
-              ) : null}
+              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                {data.compute_ms !== undefined && data.compute_ms !== null ? (
+                  <span className="badge badge-info">
+                    {formatNumber(data.compute_ms, data.compute_ms < 10 ? 1 : 0)} ms
+                    {data.cache_hit ? " · cached" : ""}
+                  </span>
+                ) : null}
+                {data.provisional_point && !data.include_provisional_2025 ? (
+                  <span className="badge badge-warn">
+                    2025 held out ({formatNumber(data.provisional_point.value, 1)} {data.metric_unit})
+                  </span>
+                ) : null}
+              </div>
             </div>
 
             <div className="chart-container">
@@ -328,7 +336,7 @@ export default function ForecastLabView({ filters }) {
             </p>
             <ChartExplainer
               measures={`Historical ${data.source_row} (${data.metric_unit}) in ${data.area} evaluated with rolling-origin backtesting across ${data.origins_evaluated} chronological splits.`}
-              solves="Tests objectively whether statistical models (Theta, AutoETS, AutoARIMA) outperform simple Naive/Drift baselines out-of-sample before showing a projection."
+              solves="Tests objectively whether Statistical models (Theta, AutoETS, AutoARIMA) or regularized Machine Learning (RidgeLagML) outperform simple Naive/Drift baselines out-of-sample before showing a projection."
               shows={
                 data.status === "forecast_ready"
                   ? `Selected ${data.selected_model} (${data.engine_used}) with 80%/95% prediction intervals (${data.interval_method}).`
@@ -350,6 +358,7 @@ export default function ForecastLabView({ filters }) {
                 <thead>
                   <tr>
                     <th scope="col">Model</th>
+                    <th scope="col">Family</th>
                     <th scope="col">Role</th>
                     <th scope="col" className="align-right">
                       Origins
@@ -370,40 +379,155 @@ export default function ForecastLabView({ filters }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {allBenchmarks.map((b) => (
-                    <tr key={b.model_name} className={b.selected ? "row-warning" : undefined}>
-                      <td>
-                        <span className="entity-cell">
-                          <EntityIcon type="model" name={b.model_name} size="sm" />
-                          <strong>{b.model_name}</strong>
-                        </span>
-                      </td>
-                      <td>
-                        <span className="badge badge-muted">{b.role}</span>
-                      </td>
-                      <td className="align-right num">{b.origins_evaluated}</td>
-                      <td className="align-right num">{formatNumber(b.mae, 2)}</td>
-                      <td className="align-right num">{formatNumber(b.mase, 2)}</td>
-                      <td className="align-right num">
-                        {b.mape === null || b.mape === undefined ? "—" : formatPct(b.mape, 1)}
-                      </td>
-                      <td className="align-right num">
-                        {b.improvement_vs_best_baseline_pct === null ||
-                        b.improvement_vs_best_baseline_pct === undefined
-                          ? "—"
-                          : `${formatSigned(b.improvement_vs_best_baseline_pct, 1)}%`}
-                      </td>
-                      <td>
-                        {b.selected ? (
-                          <span className="badge badge-ok">Selected</span>
-                        ) : b.model_name === data.best_baseline_model && b.role === "baseline" ? (
-                          <span className="badge badge-info">Best baseline</span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {allBenchmarks.map((b) => {
+                    const family =
+                      b.model_family || (b.role === "baseline" ? "Baseline" : "Statistical");
+                    const familyBadge =
+                      family === "Machine Learning"
+                        ? "badge-ok"
+                        : family === "Statistical"
+                          ? "badge-info"
+                          : "badge-muted";
+                    return (
+                      <tr key={b.model_name} className={b.selected ? "row-warning" : undefined}>
+                        <td>
+                          <span className="entity-cell">
+                            <EntityIcon type="model" name={b.model_name} size="sm" />
+                            <strong>{b.model_name}</strong>
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`badge ${familyBadge}`}>{family}</span>
+                        </td>
+                        <td>
+                          <span className="badge badge-muted">{b.role}</span>
+                        </td>
+                        <td className="align-right num">{b.origins_evaluated}</td>
+                        <td className="align-right num">{formatNumber(b.mae, 2)}</td>
+                        <td className="align-right num">{formatNumber(b.mase, 2)}</td>
+                        <td className="align-right num">
+                          {b.mape === null || b.mape === undefined ? "—" : formatPct(b.mape, 1)}
+                        </td>
+                        <td className="align-right num">
+                          {b.improvement_vs_best_baseline_pct === null ||
+                          b.improvement_vs_best_baseline_pct === undefined
+                            ? "—"
+                            : `${formatSigned(b.improvement_vs_best_baseline_pct, 1)}%`}
+                        </td>
+                        <td>
+                          {b.selected ? (
+                            <span className="badge badge-ok">Selected</span>
+                          ) : b.model_name === data.best_baseline_model && b.role === "baseline" ? (
+                            <span className="badge badge-info">Best baseline</span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card stack-gap">
+            <h3 className="card-title">
+              Model Research &amp; Architecture Guide: Statistical vs Machine Learning vs Deep
+              Learning / Transformers
+            </h3>
+            <p className="card-subtitle">
+              Ember&apos;s Yearly Electricity Data provides <strong>25–40 annual points</strong>{" "}
+              per country (no hourly/monthly seasonality and no future exogenous GDP, weather, or
+              policy columns). That data shape — confirmed by M3/M4 Yearly benchmarks and our own
+              backtests across 8 Ember series — determines which model families work reliably.
+            </p>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Model Family</th>
+                    <th scope="col">Examples</th>
+                    <th scope="col">Status Here</th>
+                    <th scope="col">Fit for Ember Annual Data</th>
+                    <th scope="col">Why / Benchmark Evidence</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <strong>Statistical</strong>
+                    </td>
+                    <td>Theta, AutoETS, AutoARIMA</td>
+                    <td>
+                      <span className="badge badge-ok">Active</span>
+                    </td>
+                    <td>Best overall for macro totals</td>
+                    <td>
+                      Low variance on short annual series with calibrated 80%/95% intervals.
+                      Won 5 of 8 benchmarked Ember series (World/China Total Gen, Emissions, Coal,
+                      and US Total Gen).
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>Regularized ML</strong>
+                    </td>
+                    <td>RidgeLagML (L2 Ridge on Δy lags)</td>
+                    <td>
+                      <span className="badge badge-ok">Active</span>
+                    </td>
+                    <td>Best for accelerating renewables</td>
+                    <td>
+                      Extrapolates momentum without overfitting 25-point histories. Beat
+                      statistical models by ~28–30% MAE on World Solar &amp; Wind in ~12 ms.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>Tree-Based ML</strong>
+                    </td>
+                    <td>LightGBM, XGBoost, Random Forest</td>
+                    <td>
+                      <span className="badge badge-muted">Excluded live</span>
+                    </td>
+                    <td>Weak locally; slow globally</td>
+                    <td>
+                      Cannot extrapolate beyond historical max values on growing local series. A
+                      global panel LightGBM took 6–22 s per backtest and still trailed RidgeLagML
+                      on Solar &amp; Wind.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>Deep Learning (Scratch)</strong>
+                    </td>
+                    <td>LSTM, GRU, MLP, PatchTST, TFT, iTransformer</td>
+                    <td>
+                      <span className="badge badge-muted">Excluded live</span>
+                    </td>
+                    <td>Severe overfitting on N=25</td>
+                    <td>
+                      Thousands–millions of parameters require long high-frequency data (e.g.
+                      hourly load). Panel MLP scored 1.8×–2.9× worse MAE than Theta/ETS on World
+                      Emissions and Coal.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong>Foundation Transformers</strong>
+                    </td>
+                    <td>Chronos, TimesFM, Moirai (zero-shot)</td>
+                    <td>
+                      <span className="badge badge-info">Research only</span>
+                    </td>
+                    <td>Promising zero-shot, heavy CPU</td>
+                    <td>
+                      Only Transformer family viable at N=25 (via global pre-training), but needs
+                      500 MB–2 GB weights and 5–30 s CPU inference — better for offline batch
+                      research than interactive dashboards.
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>

@@ -1,5 +1,30 @@
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
 
+const MAX_CACHE_ENTRIES = 150;
+const RESPONSE_CACHE = new Map();
+
+export function clearApiCache() {
+  RESPONSE_CACHE.clear();
+}
+
+function getCached(key) {
+  if (!RESPONSE_CACHE.has(key)) return undefined;
+  const val = RESPONSE_CACHE.get(key);
+  // Refresh insertion order for basic LRU behavior
+  RESPONSE_CACHE.delete(key);
+  RESPONSE_CACHE.set(key, val);
+  return val;
+}
+
+function setCached(key, val) {
+  if (RESPONSE_CACHE.has(key)) RESPONSE_CACHE.delete(key);
+  RESPONSE_CACHE.set(key, val);
+  while (RESPONSE_CACHE.size > MAX_CACHE_ENTRIES) {
+    const oldest = RESPONSE_CACHE.keys().next().value;
+    RESPONSE_CACHE.delete(oldest);
+  }
+}
+
 export class ApiClientError extends Error {
   constructor({ status, errorCode, message, allowedValues = null }) {
     super(message || `Request failed with status ${status}`);
@@ -47,6 +72,12 @@ function assertShape(payload, requiredKeys, endpoint) {
 
 async function requestJson(path, params = {}, requiredKeys = [], signal = undefined) {
   const url = `${API_BASE}${path}${buildQueryString(params)}`;
+  const cacheKey = `GET:${url}`;
+  const cached = getCached(cacheKey);
+  if (cached !== undefined) {
+    return assertShape(cached, requiredKeys, path);
+  }
+
   let response;
   try {
     response = await fetch(url, {
@@ -79,7 +110,9 @@ async function requestJson(path, params = {}, requiredKeys = [], signal = undefi
     });
   }
 
-  return assertShape(body, requiredKeys, path);
+  const validated = assertShape(body, requiredKeys, path);
+  setCached(cacheKey, validated);
+  return validated;
 }
 
 export function fetchHealth(signal) {
@@ -129,11 +162,15 @@ export async function postSyncRefresh({ force = false } = {}, signal) {
     });
   }
 
-  return assertShape(
+  const validated = assertShape(
     body,
     ["configured", "auto_sync_enabled", "status", "using_synced_dataset", "active_csv_name"],
     "/api/sync/refresh"
   );
+  if (validated.status === "synced") {
+    clearApiCache();
+  }
+  return validated;
 }
 
 export function fetchMetadata(signal) {
@@ -223,6 +260,16 @@ export function getExtractDownloadUrl({ area_scope = "countries", year = 2024 })
 
 export async function postForecast(payload, signal) {
   const url = `${API_BASE}/api/forecast`;
+  const cacheKey = `POST:${url}:${JSON.stringify(payload)}`;
+  const cached = getCached(cacheKey);
+  if (cached !== undefined) {
+    return assertShape(
+      cached,
+      ["status", "baselines", "candidates", "history", "forecast", "coverage", "units"],
+      "/api/forecast"
+    );
+  }
+
   let response;
   try {
     response = await fetch(url, {
@@ -256,15 +303,23 @@ export async function postForecast(payload, signal) {
     });
   }
 
-  return assertShape(
+  const validated = assertShape(
     body,
     ["status", "baselines", "candidates", "history", "forecast", "coverage", "units"],
     "/api/forecast"
   );
+  setCached(cacheKey, validated);
+  return validated;
 }
 
 export function fetchAskPresets(signal) {
-  return fetch(`${API_BASE}/api/ask-data/presets`, {
+  const url = `${API_BASE}/api/ask-data/presets`;
+  const cacheKey = `GET:${url}`;
+  const cached = getCached(cacheKey);
+  if (cached !== undefined) {
+    return Promise.resolve(cached);
+  }
+  return fetch(url, {
     method: "GET",
     headers: { Accept: "application/json" },
     signal,
@@ -277,6 +332,7 @@ export function fetchAskPresets(signal) {
         message: body?.message || `API returned HTTP ${res.status}`,
       });
     }
+    setCached(cacheKey, body);
     return body;
   });
 }

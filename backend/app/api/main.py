@@ -9,14 +9,39 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import Settings, get_settings
+from app.forecasting import run_forecast_pipeline
 from app.ingestion import EmberRepository, InMemoryEmberRepository, sync_with_ember_api
-from app.schemas import ErrorResponse
-from app.services import ApiValidationError
+from app.schemas import ErrorResponse, ForecastRequest
+from app.services import ApiValidationError, get_filters, get_metadata, get_overview
 
 from .routes import router
+
+
+def _prewarm_sync(repo: EmberRepository, cfg: Settings) -> None:
+    """Warm core metadata, overview, and default Forecast Lab caches off the event loop."""
+    eff = repo.get_effective_settings() if hasattr(repo, "get_effective_settings") else cfg
+    get_filters(repo, eff)
+    get_metadata(repo, eff)
+    get_overview(repo, eff, area="World")
+    run_forecast_pipeline(
+        repo,
+        eff,
+        ForecastRequest(area="World", target="total_generation", horizon=5),
+    )
+
+
+async def _prewarm_caches(app: FastAPI, cfg: Settings) -> None:
+    """Run non-blocking startup warm-up so first page loads feel instantaneous."""
+    try:
+        await asyncio.to_thread(_prewarm_sync, app.state.repository, cfg)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        pass
 
 
 async def _auto_sync_loop(app: FastAPI, cfg: Settings) -> None:
@@ -51,12 +76,19 @@ def create_app(
             app.state.repository = InMemoryEmberRepository(settings=cfg, use_cache=True)
 
         sync_task: asyncio.Task[None] | None = None
+        prewarm_task: asyncio.Task[None] | None = None
+        if not injected_repo:
+            prewarm_task = asyncio.create_task(_prewarm_caches(app, cfg))
         if not injected_repo and cfg.auto_sync_enabled and cfg.ember_api_key:
             sync_task = asyncio.create_task(_auto_sync_loop(app, cfg))
 
         try:
             yield
         finally:
+            if prewarm_task is not None:
+                prewarm_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await prewarm_task
             if sync_task is not None:
                 sync_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -76,6 +108,7 @@ def create_app(
     app.state.repository = repository
     app.state.sync_lock = asyncio.Lock()
 
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,

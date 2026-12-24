@@ -39,6 +39,7 @@ class ModelBenchmark(BaseModel):
 
     model_name: str
     role: Literal["baseline", "candidate"]
+    model_family: Literal["Baseline", "Statistical", "Machine Learning"] = "Statistical"
     complexity_rank: int
     mae: float
     mase: float | None = None
@@ -106,5 +107,7 @@ class ForecastResponse(BaseModel):
     forecast: list[ForecastPoint]
     explanation: str
     disclaimer: str
+    compute_ms: float | None = None
+    cache_hit: bool = False
     coverage: CoverageInfo
     units: dict[str, str]

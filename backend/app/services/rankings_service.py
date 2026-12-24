@@ -12,6 +12,7 @@ from app.schemas import PaginationInfo, RankingGroupSummary, RankingRow, Ranking
 
 from .analytics_utils import (
     MEMBERSHIP_LABELS,
+    DatasetCache,
     build_coverage_info,
     compute_group_intensity,
     safe_float,
@@ -23,6 +24,8 @@ from .analytics_utils import (
     validate_year,
 )
 from .errors import ApiValidationError
+
+_RANKINGS_CACHE = DatasetCache(maxsize=256)
 
 RANKING_METRICS: dict[str, tuple[str | None, str, bool]] = {
     # metric_name -> (df_column or None for compare delta, unit, is_share_or_pct)
@@ -60,6 +63,27 @@ def get_rankings(
     offset: int = 0,
 ) -> RankingsResponse:
     """Return paginated ranked countries or regions without ever mixing scopes."""
+    cache_key = (
+        repo.get_provenance().sha256,
+        settings.latest_reported_year,
+        settings.provisional_year,
+        year,
+        source,
+        metric,
+        area_scope,
+        continent,
+        ember_region,
+        membership,
+        compare_year,
+        bool(fixed_panel),
+        bool(include_tiny_systems),
+        sort_order,
+        int(limit),
+        int(offset),
+    )
+    cached = _RANKINGS_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     if area_scope not in ("countries", "regions"):
         raise ApiValidationError(
             error_code="invalid_area_scope",
@@ -259,7 +283,7 @@ def get_rankings(
         fixed_panel_country_count=fp_country_count,
     )
 
-    return RankingsResponse(
+    response = RankingsResponse(
         area_scope=area_scope,
         year=year,
         compare_year=compare_year,
@@ -286,3 +310,5 @@ def get_rankings(
         },
         notes=notes,
     )
+    _RANKINGS_CACHE.set(cache_key, response)
+    return response

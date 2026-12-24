@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import threading
+from collections import OrderedDict
 from typing import Any, Literal
 
 import pandas as pd
@@ -17,6 +19,34 @@ from app.config import (
 from app.schemas import CoverageInfo
 
 from .errors import ApiValidationError
+
+
+class DatasetCache:
+    """Thread-safe bounded LRU cache keyed by dataset SHA-256 + request args."""
+
+    def __init__(self, maxsize: int = 256) -> None:
+        self._maxsize = maxsize
+        self._lock = threading.Lock()
+        self._store: OrderedDict[tuple[Any, ...], Any] = OrderedDict()
+
+    def get(self, key: tuple[Any, ...]) -> Any | None:
+        with self._lock:
+            hit = self._store.get(key)
+            if hit is not None:
+                self._store.move_to_end(key)
+            return hit
+
+    def set(self, key: tuple[Any, ...], value: Any) -> None:
+        with self._lock:
+            self._store[key] = value
+            self._store.move_to_end(key)
+            while len(self._store) > self._maxsize:
+                self._store.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._store.clear()
+
 
 MEMBERSHIP_LABELS: dict[str, str] = {
     "eu_member": "EU member (current membership)",

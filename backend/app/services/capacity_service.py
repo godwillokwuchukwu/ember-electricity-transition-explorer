@@ -7,6 +7,7 @@ from app.ingestion import EmberRepository
 from app.schemas import CapacityPoint, CapacityResponse
 
 from .analytics_utils import (
+    DatasetCache,
     build_coverage_info,
     get_source_role,
     safe_float,
@@ -16,6 +17,8 @@ from .analytics_utils import (
     validate_year_range,
 )
 from .errors import ApiValidationError
+
+_CAPACITY_CACHE = DatasetCache(maxsize=256)
 
 CAPACITY_CAVEATS: tuple[str, ...] = (
     "Generation / (capacity × 8.76) is labelled a 'rough annual utilisation proxy', "
@@ -70,6 +73,20 @@ def get_capacity(
     selected_year: int | None = None,
 ) -> CapacityResponse:
     """Return capacity (GW) beside generation (TWh) and fuel-only utilisation proxy."""
+    norm_sources = tuple(s.strip() for s in sources if s.strip()) if sources else None
+    cache_key = (
+        repo.get_provenance().sha256,
+        settings.latest_reported_year,
+        settings.provisional_year,
+        area,
+        norm_sources,
+        int(start_year),
+        end_year,
+        selected_year,
+    )
+    cached = _CAPACITY_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     df = repo.get_dataframe()
     validate_area(df, area)
 
@@ -108,14 +125,14 @@ def get_capacity(
         & (area_df["year"] <= resolved_end)
     ].sort_values(["year", "electricity_source"])
 
-    series = [_to_capacity_point(r, settings.provisional_year) for _, r in sub.iterrows()]
+    series = [_to_capacity_point(r, settings.provisional_year) for r in sub.to_dict("records")]
 
     snap_df = area_df.loc[
         (area_df["year"] == snap_year)
         & area_df["electricity_source"].isin(list(FUEL_SOURCES))
     ].sort_values("electricity_source")
     snapshot_by_fuel = [
-        _to_capacity_point(r, settings.provisional_year) for _, r in snap_df.iterrows()
+        _to_capacity_point(r, settings.provisional_year) for r in snap_df.to_dict("records")
     ]
 
     # Missingness summary for this area (excluding trade and demand)
@@ -154,7 +171,7 @@ def get_capacity(
         area_last_years={area: last_obs_year},
     )
 
-    return CapacityResponse(
+    response = CapacityResponse(
         area=area,
         area_type=area_type,
         year_min=start_year,
@@ -173,3 +190,5 @@ def get_capacity(
             "utilisation_proxy_derived": "ratio (0–1 typical; >1 flagged)",
         },
     )
+    _CAPACITY_CACHE.set(cache_key, response)
+    return response

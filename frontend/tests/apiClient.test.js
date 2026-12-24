@@ -1,6 +1,10 @@
-import { describe, expect, it, vi, afterEach } from "vitest";
-import { ApiClientError, buildQueryString, fetchOverview } from "../src/api/client";
+import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
+import { ApiClientError, buildQueryString, clearApiCache, fetchOverview } from "../src/api/client";
 import { formatNumber, formatSigned } from "../src/api/formatters";
+
+beforeEach(() => {
+  clearApiCache();
+});
 
 afterEach(() => {
   vi.restoreAllMocks();

@@ -60,8 +60,11 @@ describe("ForecastLabView", () => {
         { model_name: "Drift", role: "baseline", complexity_rank: 0, mae: 500, mase: 0.7, mape: 2.0, origins_evaluated: 11, selected: false },
       ],
       candidates: [
-        { model_name: "AutoETS", role: "candidate", complexity_rank: 2, mae: 429, mase: 0.6, mape: 1.7, improvement_vs_best_baseline_pct: 14.2, origins_evaluated: 11, selected: true },
+        { model_name: "AutoETS", role: "candidate", model_family: "Statistical", complexity_rank: 2, mae: 429, mase: 0.6, mape: 1.7, improvement_vs_best_baseline_pct: 14.2, origins_evaluated: 11, selected: true },
+        { model_name: "RidgeLagML", role: "candidate", model_family: "Machine Learning", complexity_rank: 4, mae: 440, mase: 0.62, mape: 1.8, improvement_vs_best_baseline_pct: 12.0, origins_evaluated: 11, selected: false },
       ],
+      compute_ms: 142.5,
+      cache_hit: false,
       history: [{ year: 2024, value: 31120.8, used_in_fit: true, is_provisional: false }],
       forecast: [{ year: 2025, point: 31800, lo_80: 31000, hi_80: 32600, lo_95: 30500, hi_95: 33100, was_clipped: false }],
       explanation: "Across 11 origins, AutoETS beat Drift.",
@@ -83,6 +86,10 @@ describe("ForecastLabView", () => {
     expect(screen.getAllByText(/not modelled/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/2025 held out/i)).toBeInTheDocument();
     expect(screen.getByText(/Projected values/i)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Family" })).toBeInTheDocument();
+    expect(screen.getByText("Machine Learning")).toBeInTheDocument();
+    expect(screen.getByText(/Model Research & Architecture Guide/i)).toBeInTheDocument();
+    expect(screen.getByText(/143 ms/i)).toBeInTheDocument();
   });
 
   it("renders insufficient_evidence state with baselines and no projection table", async () => {

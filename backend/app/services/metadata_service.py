@@ -19,7 +19,10 @@ from app.schemas import (
     MetadataResponse,
 )
 
-from .analytics_utils import MEMBERSHIP_LABELS, safe_str
+from .analytics_utils import MEMBERSHIP_LABELS, DatasetCache, safe_str
+
+_METADATA_CACHE = DatasetCache(maxsize=16)
+_FILTERS_CACHE = DatasetCache(maxsize=16)
 
 KPI_ROW_MAPPING: tuple[KpiRowMappingItem, ...] = (
     KpiRowMappingItem(
@@ -105,9 +108,17 @@ def get_health(repo: EmberRepository) -> HealthResponse:
 
 def get_metadata(repo: EmberRepository, settings: Settings) -> MetadataResponse:
     """Return dataset provenance, source dimension table, and KPI mappings."""
+    cache_key = (
+        repo.get_provenance().sha256,
+        settings.latest_reported_year,
+        settings.provisional_year,
+    )
+    cached = _METADATA_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     report = repo.get_validation_report()
     cov = report.coverage
-    return MetadataResponse(
+    response = MetadataResponse(
         provenance=repo.get_provenance().model_dump(mode="json"),
         dataset_url=EMBER_DATASET_URL,
         methodology_url=EMBER_METHODOLOGY_URL,
@@ -124,6 +135,8 @@ def get_metadata(repo: EmberRepository, settings: Settings) -> MetadataResponse:
         },
         year_range={"min": cov.year_min, "max": cov.year_max},
     )
+    _METADATA_CACHE.set(cache_key, response)
+    return response
 
 
 def _build_area_options(df, provisional_year: int) -> list[AreaOption]:
@@ -169,6 +182,14 @@ def _build_area_options(df, provisional_year: int) -> list[AreaOption]:
 
 def get_filters(repo: EmberRepository, settings: Settings) -> FiltersResponse:
     """Return all valid filter options with countries and regions kept separate."""
+    cache_key = (
+        repo.get_provenance().sha256,
+        settings.latest_reported_year,
+        settings.provisional_year,
+    )
+    cached = _FILTERS_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     df = repo.get_dataframe()
     countries_df = repo.get_countries_df()
     regions_df = repo.get_regions_df()
@@ -182,7 +203,7 @@ def get_filters(repo: EmberRepository, settings: Settings) -> FiltersResponse:
         for col in GROUP_FLAG_COLUMNS
     ]
 
-    return FiltersResponse(
+    response = FiltersResponse(
         countries=_build_area_options(countries_df, settings.provisional_year),
         regions=_build_area_options(regions_df, settings.provisional_year),
         years=years,
@@ -193,3 +214,5 @@ def get_filters(repo: EmberRepository, settings: Settings) -> FiltersResponse:
         latest_reported_year=settings.latest_reported_year,
         provisional_year=settings.provisional_year,
     )
+    _FILTERS_CACHE.set(cache_key, response)
+    return response

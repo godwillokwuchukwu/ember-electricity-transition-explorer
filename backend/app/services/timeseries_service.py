@@ -14,6 +14,7 @@ from app.ingestion import EmberRepository
 from app.schemas import TimeseriesResponse
 
 from .analytics_utils import (
+    DatasetCache,
     build_coverage_info,
     safe_float,
     validate_area,
@@ -22,6 +23,8 @@ from .analytics_utils import (
     validate_year_range,
 )
 from .errors import ApiValidationError
+
+_TIMESERIES_CACHE = DatasetCache(maxsize=256)
 
 ALLOWED_MODES = ("mix_fuels", "mix_fossil_clean", "sources", "emissions", "compare_areas")
 
@@ -72,9 +75,27 @@ def get_timeseries(
 
     col_name, unit_label = _validate_metric(metric)
 
-    selected_areas = [a.strip() for a in (areas or ["World"]) if a.strip()]
-    if not selected_areas:
-        selected_areas = ["World"]
+    norm_areas = tuple(a.strip() for a in (areas or ["World"]) if a.strip()) or ("World",)
+    norm_sources = (
+        tuple(s.strip() for s in sources if s.strip()) if sources else None
+    )
+    cache_key = (
+        repo.get_provenance().sha256,
+        settings.latest_reported_year,
+        settings.provisional_year,
+        mode,
+        norm_areas,
+        norm_sources,
+        int(start_year),
+        int(resolved_end),
+        metric,
+        bool(stacked),
+    )
+    cached = _TIMESERIES_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    selected_areas = list(norm_areas)
     for a in selected_areas:
         validate_area(df, a)
 
@@ -186,20 +207,29 @@ def get_timeseries(
     )
     last_years_clean = {str(k): int(v) for k, v in last_years.items()}
 
-    # Build wide chart-ready points list sorted by year
+    # Build wide chart-ready points list in a single O(N) pass (no per-year .loc slicing)
     years_present = sorted(int(y) for y in sub["year"].unique().tolist())
     points: list[dict[str, Any]] = []
 
     if mode == "compare_areas":
+        lookup: dict[tuple[int, str], float | None] = {}
+        for yr_val, area_val, metric_val in zip(
+            sub["year"].tolist(),
+            sub["area"].tolist(),
+            sub[col_name].tolist(),
+            strict=False,
+        ):
+            key = (int(yr_val), str(area_val))
+            if key not in lookup:
+                lookup[key] = safe_float(metric_val, 3)
+
         for yr in years_present:
             row_dict: dict[str, Any] = {
                 "year": yr,
                 "is_provisional": (yr == settings.provisional_year),
             }
-            yr_df = sub.loc[sub["year"] == yr]
             for area_name in selected_areas:
-                match = yr_df.loc[yr_df["area"] == area_name]
-                row_dict[area_name] = safe_float(match[col_name].iloc[0], 3) if len(match) else None
+                row_dict[area_name] = lookup.get((yr, area_name))
             points.append(row_dict)
         series_metadata = [
             {
@@ -212,23 +242,30 @@ def get_timeseries(
         ]
     elif mode == "emissions" and len(resolved_sources) == 1:
         src_name = resolved_sources[0]
-        for yr in years_present:
-            match = sub.loc[(sub["year"] == yr) & (sub["electricity_source"] == src_name)]
-            if len(match):
-                r = match.iloc[0]
-                points.append(
-                    {
-                        "year": yr,
-                        "source": src_name,
-                        "generation_twh": safe_float(r["generation_twh"], 3),
-                        "emissions_mtco2e": safe_float(r["emissions_mtco2e"], 3),
-                        "share_of_emissions_pct": safe_float(r["share_of_emissions_pct"], 2),
-                        "emissions_intensity_gco2e_per_kwh": safe_float(
-                            r["emissions_intensity_gco2e_per_kwh"], 2
-                        ),
-                        "is_provisional": (yr == settings.provisional_year),
-                    }
-                )
+        seen_years: set[int] = set()
+        for yr_val, gen_val, em_val, sh_val, int_val in zip(
+            sub["year"].tolist(),
+            sub["generation_twh"].tolist(),
+            sub["emissions_mtco2e"].tolist(),
+            sub["share_of_emissions_pct"].tolist(),
+            sub["emissions_intensity_gco2e_per_kwh"].tolist(),
+            strict=False,
+        ):
+            yr = int(yr_val)
+            if yr in seen_years:
+                continue
+            seen_years.add(yr)
+            points.append(
+                {
+                    "year": yr,
+                    "source": src_name,
+                    "generation_twh": safe_float(gen_val, 3),
+                    "emissions_mtco2e": safe_float(em_val, 3),
+                    "share_of_emissions_pct": safe_float(sh_val, 2),
+                    "emissions_intensity_gco2e_per_kwh": safe_float(int_val, 2),
+                    "is_provisional": (yr == settings.provisional_year),
+                }
+            )
         series_metadata = [
             {
                 "key": src_name,
@@ -238,15 +275,24 @@ def get_timeseries(
             }
         ]
     else:
+        src_lookup: dict[tuple[int, str], float | None] = {}
+        for yr_val, src_val, metric_val in zip(
+            sub["year"].tolist(),
+            sub["electricity_source"].tolist(),
+            sub[col_name].tolist(),
+            strict=False,
+        ):
+            key = (int(yr_val), str(src_val))
+            if key not in src_lookup:
+                src_lookup[key] = safe_float(metric_val, 3)
+
         for yr in years_present:
             row_dict = {
                 "year": yr,
                 "is_provisional": (yr == settings.provisional_year),
             }
-            yr_df = sub.loc[sub["year"] == yr]
             for src_name in resolved_sources:
-                match = yr_df.loc[yr_df["electricity_source"] == src_name]
-                row_dict[src_name] = safe_float(match[col_name].iloc[0], 3) if len(match) else None
+                row_dict[src_name] = src_lookup.get((yr, src_name))
             points.append(row_dict)
         series_metadata = [
             {
@@ -278,7 +324,7 @@ def get_timeseries(
         else {metric: unit_label}
     )
 
-    return TimeseriesResponse(
+    response = TimeseriesResponse(
         mode=mode,
         stackable=stackable,
         level_label=level_label,
@@ -291,3 +337,5 @@ def get_timeseries(
         units=units,
         notes=notes,
     )
+    _TIMESERIES_CACHE.set(cache_key, response)
+    return response

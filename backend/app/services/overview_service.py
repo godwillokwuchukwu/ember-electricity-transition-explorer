@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pandas as pd
-
 from app.config import Settings
 from app.ingestion import EmberRepository
 from app.schemas import (
@@ -16,6 +14,7 @@ from app.schemas import (
 )
 
 from .analytics_utils import (
+    DatasetCache,
     build_coverage_info,
     compute_fixed_panel_comparison,
     safe_float,
@@ -23,6 +22,8 @@ from .analytics_utils import (
     validate_year,
 )
 from .errors import ApiValidationError
+
+_OVERVIEW_CACHE = DatasetCache(maxsize=256)
 
 OVERVIEW_UNITS: dict[str, str] = {
     "generation": "TWh",
@@ -44,21 +45,11 @@ KPI_DEFINITIONS: dict[str, str] = {
 }
 
 
-def _row_lookup(area_year_df: pd.DataFrame) -> dict[str, pd.Series]:
-    return {
-        str(src): row
-        for src, row in (
-            (r["electricity_source"], r)
-            for _, r in area_year_df.iterrows()
-        )
-    }
-
-
 def _build_annotations(
     area: str,
     selected_year: int,
     compare_year: int | None,
-    by_year_source: dict[int, dict[str, pd.Series]],
+    by_year_source: dict[int, dict[str, dict[str, Any]]],
     provisional_year: int,
 ) -> list[dict[str, Any]]:
     """Produce 2–3 strictly factual, non-causal pattern notes from backend rows."""
@@ -145,6 +136,19 @@ def get_overview(
     fixed_panel: bool = False,
 ) -> OverviewResponse:
     """Compute Overview KPIs, annual trend series, annotations, and optional fixed panel."""
+    cache_key = (
+        repo.get_provenance().sha256,
+        settings.latest_reported_year,
+        settings.provisional_year,
+        area,
+        year,
+        compare_year,
+        bool(fixed_panel),
+    )
+    cached = _OVERVIEW_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
     df = repo.get_dataframe()
     validate_area(df, area)
 
@@ -174,10 +178,12 @@ def get_overview(
     else:
         cmp_year = (selected_year - 1) if (selected_year - 1) in available_years else None
 
-    # Build fast lookup across area years for trend & annotations
-    by_year_source: dict[int, dict[str, pd.Series]] = {}
-    for yr, grp in area_df.groupby("year", sort=True):
-        by_year_source[int(yr)] = _row_lookup(grp)
+    # Build fast O(N) lookup across area years without iterrows()
+    by_year_source: dict[int, dict[str, dict[str, Any]]] = {}
+    for rec in area_df.to_dict(orient="records"):
+        yr_key = int(rec["year"])
+        src_key = str(rec["electricity_source"])
+        by_year_source.setdefault(yr_key, {})[src_key] = rec
 
     cur = by_year_source[selected_year]
     tot_row = cur.get("Total generation")
@@ -190,7 +196,7 @@ def get_overview(
     ni_row = cur.get("Net imports")
     dem_row = cur.get("Demand")
 
-    def _get(row: pd.Series | None, col: str, digits: int = 3) -> float | None:
+    def _get(row: dict[str, Any] | None, col: str, digits: int = 3) -> float | None:
         if row is None:
             return None
         return safe_float(row.get(col), digits)
@@ -273,7 +279,7 @@ def get_overview(
         area_last_years={area: last_obs_year},
     )
 
-    return OverviewResponse(
+    response = OverviewResponse(
         area=area,
         area_type=area_type,
         year=selected_year,
@@ -287,3 +293,5 @@ def get_overview(
         coverage=coverage,
         units=dict(OVERVIEW_UNITS),
     )
+    _OVERVIEW_CACHE.set(cache_key, response)
+    return response

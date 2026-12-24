@@ -1,19 +1,20 @@
-import React, { useEffect, useState } from "react";
-import { fetchFilters, fetchMetadata } from "./api/client";
+import React, { Suspense, lazy, useEffect, useState } from "react";
+import { clearApiCache, fetchFilters, fetchMetadata } from "./api/client";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Layout, { NAV_ITEMS } from "./components/Layout";
 import { ErrorState, LoadingState } from "./components/StateBlocks";
 import { useApiQuery } from "./hooks/useApiQuery";
-import AboutEmberView from "./views/AboutEmberView";
-import AskDataView from "./views/AskDataView";
-import CapacityView from "./views/CapacityView";
-import DataQualityView from "./views/DataQualityView";
-import EmissionsView from "./views/EmissionsView";
-import ForecastLabView from "./views/ForecastLabView";
-import GeographyView from "./views/GeographyView";
 import HomeView from "./views/HomeView";
-import MixExplorerView from "./views/MixExplorerView";
-import OverviewView from "./views/OverviewView";
+
+const AboutEmberView = lazy(() => import("./views/AboutEmberView"));
+const AskDataView = lazy(() => import("./views/AskDataView"));
+const CapacityView = lazy(() => import("./views/CapacityView"));
+const DataQualityView = lazy(() => import("./views/DataQualityView"));
+const EmissionsView = lazy(() => import("./views/EmissionsView"));
+const ForecastLabView = lazy(() => import("./views/ForecastLabView"));
+const GeographyView = lazy(() => import("./views/GeographyView"));
+const MixExplorerView = lazy(() => import("./views/MixExplorerView"));
+const OverviewView = lazy(() => import("./views/OverviewView"));
 
 const VALID_VIEWS = new Set(NAV_ITEMS.map((i) => i.id));
 
@@ -55,6 +56,7 @@ export default function App() {
       return (
         <DataQualityView
           onDataSynced={() => {
+            clearApiCache();
             filtersQuery.refetch();
             metadataQuery.refetch();
           }}
@@ -100,7 +102,9 @@ export default function App() {
       onSelectView={handleSelectView}
       metadata={metadataQuery.data}
     >
-      <ErrorBoundary key={activeView}>{renderView()}</ErrorBoundary>
+      <ErrorBoundary key={activeView}>
+        <Suspense fallback={<LoadingState message="Loading page…" />}>{renderView()}</Suspense>
+      </ErrorBoundary>
     </Layout>
   );
 }
