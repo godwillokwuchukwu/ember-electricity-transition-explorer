@@ -37,33 +37,42 @@ export function formatBytes(bytes) {
 }
 
 export const SOURCE_COLORS = {
-  Coal: "#94a3b8",
-  Gas: "#fb923c",
-  "Other fossil": "#b89486",
-  Nuclear: "#a78bfa",
-  Hydro: "#60a5fa",
-  Wind: "#38bdf8",
-  Solar: "#fbbf24",
-  Bioenergy: "#4ade80",
-  "Other renewables": "#86efac",
+  Coal: "#475569",
+  Gas: "#f97316",
+  "Other fossil": "#9a6b55",
+  Nuclear: "#7c3aed",
+  Hydro: "#0284c7",
+  Wind: "#0ea5e9",
+  Solar: "#eab308",
+  Bioenergy: "#16a34a",
+  "Other renewables": "#059669",
   Fossil: "#f97316",
-  Clean: "#34d399",
-  Renewables: "#4ade80",
-  "Wind and solar": "#22d3ee",
-  "Hydro, bioenergy and other renewables": "#4ade80",
-  "Total generation": "#38bdf8",
-  "Net imports": "#cbd5e1",
-  Demand: "#f8fafc",
+  Clean: "#10b981",
+  Renewables: "#16a34a",
+  "Wind and solar": "#0284c7",
+  "Hydro, bioenergy and other renewables": "#10b981",
+  "Total generation": "#0284c7",
+  "Net imports": "#64748b",
+  Demand: "#0f172a",
 };
 
 export const COMPARISON_PALETTE = [
-  "#38bdf8",
-  "#fb923c",
-  "#a78bfa",
-  "#fbbf24",
-  "#34d399",
-  "#f87171",
+  "#f97316",
+  "#0284c7",
+  "#10b981",
+  "#7c3aed",
+  "#eab308",
+  "#ef4444",
 ];
+
+export const LIGHT_TOOLTIP_STYLE = {
+  background: "#ffffff",
+  border: "1px solid #e6eaf1",
+  borderRadius: "10px",
+  color: "#0f172a",
+  fontSize: "0.8rem",
+  boxShadow: "0 10px 26px rgba(15, 23, 42, 0.1)",
+};
 
 export const FUEL_ORDER = [
   "Coal",

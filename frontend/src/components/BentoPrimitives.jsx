@@ -60,7 +60,7 @@ export function FlipKpiCard({
 
         <span className="ov-flip-face ov-flip-back" aria-hidden={!flipped}>
           <span className="ov-kpi-top">
-            <span className="ov-kpi-label" style={{ color: "#38bdf8" }}>
+            <span className="ov-kpi-label" style={{ color: "#ea580c" }}>
               {label}
             </span>
             <span className="ov-flip-hint" aria-hidden="true">

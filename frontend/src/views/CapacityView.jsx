@@ -340,7 +340,7 @@ export default function CapacityView({ filters }) {
                       data={data.snapshot_by_fuel}
                       margin={{ top: 10, right: 16, bottom: 32, left: 6 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e4e0d6" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                       <XAxis
                         dataKey="source"
                         tick={{ fontSize: 10 }}
@@ -357,12 +357,12 @@ export default function CapacityView({ filters }) {
                         ]}
                       />
                       <Legend verticalAlign="top" />
-                      <Bar yAxisId="left" dataKey="capacity_gw" name="Capacity (GW)" fill="#38bdf8" />
+                      <Bar yAxisId="left" dataKey="capacity_gw" name="Capacity (GW)" fill="#0284c7" />
                       <Bar
                         yAxisId="right"
                         dataKey="generation_twh"
                         name="Generation (TWh)"
-                        fill="#fbbf24"
+                        fill="#f97316"
                       />
                     </BarChart>
                   </ResponsiveContainer>
@@ -395,7 +395,7 @@ export default function CapacityView({ filters }) {
                 <div className="chart-container ov-chart-box">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={focusSeries} margin={{ top: 10, right: 16, bottom: 8, left: 6 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e4e0d6" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                       <XAxis dataKey="year" tick={{ fontSize: 12 }} />
                       <YAxis yAxisId="left" tick={{ fontSize: 12 }} />
                       <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 12 }} />
@@ -411,7 +411,7 @@ export default function CapacityView({ filters }) {
                         type="monotone"
                         dataKey="capacity_gw"
                         name="Capacity (GW)"
-                        stroke="#38bdf8"
+                        stroke="#0284c7"
                         strokeWidth={2.2}
                         dot={false}
                       />
@@ -420,7 +420,7 @@ export default function CapacityView({ filters }) {
                         type="monotone"
                         dataKey="generation_twh"
                         name="Generation (TWh)"
-                        stroke="#fb923c"
+                        stroke="#f97316"
                         strokeWidth={2.2}
                         dot={false}
                       />
@@ -451,11 +451,19 @@ export default function CapacityView({ filters }) {
               <AccessibleDataTable
                 defaultExpanded
                 caption={`${data.area} fuel capacity and rough annual utilisation proxy (${data.selected_year})`}
-                rows={data.snapshot_by_fuel.map((row) => ({
-                  ...row,
-                  _rowKey: `${row.source}-${row.year}`,
-                  _warning: row.flag_impossible_cf || row.flag_gen_with_zero_cap,
-                }))}
+                rows={data.snapshot_by_fuel.map((row) => {
+                  const fuelPts = (data.series || [])
+                    .filter((pt) => pt.source === row.source && pt.generation_twh !== null && pt.generation_twh !== undefined)
+                    .sort((a, b) => a.year - b.year)
+                    .slice(-12)
+                    .map((pt) => pt.generation_twh);
+                  return {
+                    ...row,
+                    yearly_trend: fuelPts,
+                    _rowKey: `${row.source}-${row.year}`,
+                    _warning: row.flag_impossible_cf || row.flag_gen_with_zero_cap,
+                  };
+                })}
                 columns={[
                   { key: "source", label: "Fuel" },
                   {
@@ -470,6 +478,12 @@ export default function CapacityView({ filters }) {
                     label: "Generation (TWh)",
                     format: "number",
                     decimals: 3,
+                    align: "right",
+                  },
+                  {
+                    key: "yearly_trend",
+                    label: "Yearly Trend",
+                    format: "sparkline",
                     align: "right",
                   },
                   {

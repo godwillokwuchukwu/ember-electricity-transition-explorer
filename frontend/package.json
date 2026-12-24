@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "flag-icons": "^7.9.0",
     "leaflet": "^1.9.4",
     "plotly.js-geo-dist-min": "^2.35.2",
     "react": "^18.3.1",

@@ -178,12 +178,7 @@ export default function HomeView({ onNavigate }) {
   return (
     <section aria-labelledby="home-heading" className="home-fullscreen">
       <div className="hero-cinematic hero-cinematic--full">
-        <img
-          src="/images/ember-hero-horizon.jpg"
-          alt="Moody twilight mountain horizon and valley river at sunrise"
-          className="hero-backdrop-img"
-        />
-        <div className="hero-vignette" aria-hidden="true" />
+        <div className="hero-light-studio-bg" aria-hidden="true" />
 
         {/* Rotating Three.js 3D Wind Turbine Layer */}
         <div className="hero-turbine-layer">
@@ -222,8 +217,8 @@ export default function HomeView({ onNavigate }) {
                 <svg viewBox="0 0 72 72" className="hero-hud-ring" aria-hidden="true">
                   <defs>
                     <linearGradient id="hudRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#38bdf8" />
-                      <stop offset="100%" stopColor="#34d399" />
+                      <stop offset="0%" stopColor="#f97316" />
+                      <stop offset="100%" stopColor="#10b981" />
                     </linearGradient>
                   </defs>
                   <circle
@@ -231,7 +226,7 @@ export default function HomeView({ onNavigate }) {
                     cy="36"
                     r={ringRadius}
                     fill="none"
-                    stroke="rgba(148, 163, 184, 0.25)"
+                    stroke="#e2e8f0"
                     strokeWidth="5"
                   />
                   <circle

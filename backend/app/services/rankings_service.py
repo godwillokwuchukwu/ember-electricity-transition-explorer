@@ -200,14 +200,32 @@ def get_rankings(
     total_count = int(len(sorted_df))
     page_df = sorted_df.iloc[offset : offset + limit]
 
+    # Build real trailing multi-year sparkline series (up to 12 years <= selected year) per area
+    if metric.startswith("delta_"):
+        trend_col = delta_col_map.get(metric, ("generation_twh", "TWh"))[0]
+    else:
+        trend_col = df_col or "generation_twh"
+    page_areas = set(page_df["area"].astype(str).tolist())
+    trend_by_area: dict[str, list[float]] = {}
+    if page_areas and trend_col in src_df.columns:
+        hist_df = (
+            src_df.loc[(src_df["area"].isin(page_areas)) & (src_df["year"] <= year)]
+            .dropna(subset=[trend_col])
+            .sort_values(["area", "year"], kind="mergesort")
+        )
+        for area_name, grp in hist_df.groupby("area", sort=False):
+            tail_vals = grp[trend_col].tail(12).tolist()
+            trend_by_area[str(area_name)] = [round(float(v), 3) for v in tail_vals]
+
     items: list[RankingRow] = []
     for idx, row in page_df.iterrows():
         rank_num = int(idx) + 1
         d_val = safe_float(row["_delta_value"], 3) if compare_year is not None else None
+        area_key = str(row["area"])
         items.append(
             RankingRow(
                 rank=rank_num,
-                area=str(row["area"]),
+                area=area_key,
                 area_type=str(row["area_type"]),
                 iso3_code=safe_str(row["iso3_code"]),
                 continent=safe_str(row["continent"]),
@@ -225,6 +243,7 @@ def get_rankings(
                 delta_unit=delta_unit,
                 is_tiny_system=bool(row["flag_tiny_system_derived"]),
                 is_provisional=(int(row["year"]) == settings.provisional_year),
+                yearly_trend=trend_by_area.get(area_key, []),
             )
         )
 

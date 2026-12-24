@@ -469,13 +469,13 @@ export default function OverviewView({ filters }) {
                         <ReferenceLine
                           x={data.coverage.provisional_year}
                           yAxisId="left"
-                          stroke="#fbbf24"
+                          stroke="#f59e0b"
                           strokeDasharray="4 4"
                           label={{
                             value: "Provisional",
                             position: "insideTopRight",
                             fontSize: 11,
-                            fill: "#fde68a",
+                            fill: "#b45309",
                           }}
                         />
                       ) : null}
@@ -489,6 +489,7 @@ export default function OverviewView({ filters }) {
                             stroke={SOURCE_COLORS.Clean}
                             strokeWidth={2.2}
                             dot={false}
+                            isAnimationActive={false}
                           />
                           <Line
                             yAxisId="left"
@@ -498,6 +499,7 @@ export default function OverviewView({ filters }) {
                             stroke={SOURCE_COLORS.Fossil}
                             strokeWidth={2.2}
                             dot={false}
+                            isAnimationActive={false}
                           />
                           <Line
                             yAxisId="left"
@@ -508,6 +510,7 @@ export default function OverviewView({ filters }) {
                             strokeWidth={1.8}
                             strokeDasharray="4 3"
                             dot={false}
+                            isAnimationActive={false}
                           />
                           <Line
                             yAxisId="left"
@@ -517,6 +520,7 @@ export default function OverviewView({ filters }) {
                             stroke={SOURCE_COLORS.Solar}
                             strokeWidth={1.8}
                             dot={false}
+                            isAnimationActive={false}
                           />
                           <Line
                             yAxisId="left"
@@ -526,6 +530,7 @@ export default function OverviewView({ filters }) {
                             stroke={SOURCE_COLORS.Wind}
                             strokeWidth={1.8}
                             dot={false}
+                            isAnimationActive={false}
                           />
                         </>
                       ) : (
@@ -535,18 +540,20 @@ export default function OverviewView({ filters }) {
                             type="monotone"
                             dataKey="total_generation_twh"
                             name="Total generation (TWh)"
-                            stroke="#38bdf8"
+                            stroke="#0284c7"
                             strokeWidth={2.3}
                             dot={false}
+                            isAnimationActive={false}
                           />
                           <Line
                             yAxisId="right"
                             type="monotone"
                             dataKey="emissions_mtco2e"
                             name="Emissions (MtCO2e)"
-                            stroke="#fbbf24"
+                            stroke="#f97316"
                             strokeWidth={2.1}
                             dot={false}
+                            isAnimationActive={false}
                           />
                         </>
                       )}

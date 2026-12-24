@@ -28,17 +28,6 @@ export default function Layout({ activeView, onSelectView, metadata, children })
         Skip to main content
       </a>
 
-      {!isHome ? (
-        <div className="app-backdrop" aria-hidden="true">
-          <img
-            src="/images/ember-hero-horizon.jpg"
-            alt=""
-            className="app-backdrop-img"
-          />
-          <div className="app-backdrop-vignette" />
-        </div>
-      ) : null}
-
       <header className={`site-header site-header--unified${isHome ? " site-header--overlay" : ""}`}>
         <div className="header-inner">
           <div className="overlay-brand-row">

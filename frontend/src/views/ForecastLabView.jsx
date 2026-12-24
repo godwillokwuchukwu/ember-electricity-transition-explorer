@@ -18,6 +18,7 @@ import AccessibleDataTable from "../components/AccessibleDataTable";
 import AreaSelect from "../components/AreaSelect";
 import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
+import EntityIcon from "../components/EntityIcon";
 import { ErrorState, LoadingState } from "../components/StateBlocks";
 import { useApiQuery } from "../hooks/useApiQuery";
 
@@ -237,7 +238,7 @@ export default function ForecastLabView({ filters }) {
             <div className="chart-container">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={chartData} margin={{ top: 14, right: 20, bottom: 8, left: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e0d6" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis dataKey="year" tick={{ fontSize: 12 }} />
                   <YAxis tick={{ fontSize: 12 }} />
                   <Tooltip
@@ -259,9 +260,9 @@ export default function ForecastLabView({ filters }) {
                   <Legend />
                   <ReferenceLine
                     x={data.fitted_window_end}
-                    stroke="#64707d"
+                    stroke="#64748b"
                     strokeDasharray="3 3"
-                    label={{ value: "Fit end", position: "top", fontSize: 11, fill: "#cbd5e1" }}
+                    label={{ value: "Fit end", position: "top", fontSize: 11, fill: "#475569" }}
                   />
                   {data.status === "forecast_ready" ? (
                     <>
@@ -296,7 +297,7 @@ export default function ForecastLabView({ filters }) {
                     type="monotone"
                     dataKey="historical_fit"
                     name="Historical (fitted)"
-                    stroke="#f8fafc"
+                    stroke="#0f172a"
                     strokeWidth={2.2}
                     dot={false}
                   />
@@ -305,7 +306,7 @@ export default function ForecastLabView({ filters }) {
                       type="monotone"
                       dataKey="forecast_point"
                       name={`${data.selected_model} projection`}
-                      stroke="#38bdf8"
+                      stroke="#f97316"
                       strokeWidth={2.3}
                       strokeDasharray="6 4"
                       dot={{ r: 3 }}
@@ -372,7 +373,10 @@ export default function ForecastLabView({ filters }) {
                   {allBenchmarks.map((b) => (
                     <tr key={b.model_name} className={b.selected ? "row-warning" : undefined}>
                       <td>
-                        <strong>{b.model_name}</strong>
+                        <span className="entity-cell">
+                          <EntityIcon type="model" name={b.model_name} size="sm" />
+                          <strong>{b.model_name}</strong>
+                        </span>
                       </td>
                       <td>
                         <span className="badge badge-muted">{b.role}</span>

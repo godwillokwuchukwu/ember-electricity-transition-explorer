@@ -106,42 +106,42 @@ export default function HeroTurbine3D({ paused = false }) {
     camera.position.set(0.3, 0.35, 7.6);
     camera.lookAt(0.15, -0.05, 0);
 
-    // Cinematic dual-tone lighting: midnight cyan left + golden-amber sunrise rim right
-    scene.add(new THREE.AmbientLight(0x8bb4e8, 0.55));
-    const hemi = new THREE.HemisphereLight(0x60a5fa, 0x0b1220, 0.65);
+    // Bright daylight studio lighting for crisp white theme
+    scene.add(new THREE.AmbientLight(0xffffff, 0.92));
+    const hemi = new THREE.HemisphereLight(0xf0f9ff, 0xe2e8f0, 0.88);
     scene.add(hemi);
 
-    const cyanKey = new THREE.DirectionalLight(0x67d3ff, 1.35);
-    cyanKey.position.set(-5.5, 4.0, 5.2);
-    scene.add(cyanKey);
+    const skyKey = new THREE.DirectionalLight(0xffffff, 1.3);
+    skyKey.position.set(-5.0, 5.5, 6.0);
+    scene.add(skyKey);
 
-    const sunriseRim = new THREE.DirectionalLight(0xf59e0b, 2.25);
-    sunriseRim.position.set(6.5, -0.4, -2.0);
-    scene.add(sunriseRim);
+    const coralRim = new THREE.DirectionalLight(0xf97316, 1.25);
+    coralRim.position.set(6.5, 0.6, -2.0);
+    scene.add(coralRim);
 
-    const softFront = new THREE.DirectionalLight(0xe2ecf8, 0.72);
+    const softFront = new THREE.DirectionalLight(0xf8fafc, 0.65);
     softFront.position.set(0.5, 2.0, 7.0);
     scene.add(softFront);
 
-    const hubGlowLight = new THREE.PointLight(0x38bdf8, 1.6, 5.5);
+    const hubGlowLight = new THREE.PointLight(0x0ea5e9, 0.8, 5.0);
     hubGlowLight.position.set(0, 0.15, 1.55);
     scene.add(hubGlowLight);
 
     const disposables = [];
     const whiteMat = new THREE.MeshStandardMaterial({
-      color: 0xe6edf5,
-      roughness: 0.26,
-      metalness: 0.18,
+      color: 0xffffff,
+      roughness: 0.24,
+      metalness: 0.1,
     });
     const darkMetalMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      roughness: 0.42,
-      metalness: 0.6,
+      color: 0x475569,
+      roughness: 0.36,
+      metalness: 0.48,
     });
     const bladeMat = new THREE.MeshStandardMaterial({
-      color: 0xedf2f7,
-      roughness: 0.22,
-      metalness: 0.12,
+      color: 0xf1f5f9,
+      roughness: 0.2,
+      metalness: 0.08,
     });
     disposables.push(whiteMat, darkMetalMat, bladeMat);
 
@@ -204,23 +204,22 @@ export default function HeroTurbine3D({ paused = false }) {
     rig.add(collar);
     disposables.push(collarGeo);
 
-    const ringCoreGeo = new THREE.TorusGeometry(0.515, 0.032, 20, 96);
+    const ringCoreGeo = new THREE.TorusGeometry(0.515, 0.03, 20, 96);
     const ringCoreMat = new THREE.MeshBasicMaterial({
-      color: 0x67e8f9,
+      color: 0xf97316,
       transparent: true,
-      opacity: 0.98,
+      opacity: 0.95,
     });
     const ringCore = new THREE.Mesh(ringCoreGeo, ringCoreMat);
     ringCore.position.set(0, 0, 0.34);
     rig.add(ringCore);
     disposables.push(ringCoreGeo, ringCoreMat);
 
-    const ringGlowGeo = new THREE.TorusGeometry(0.515, 0.105, 18, 96);
+    const ringGlowGeo = new THREE.TorusGeometry(0.515, 0.075, 18, 96);
     const ringGlowMat = new THREE.MeshBasicMaterial({
       color: 0x0ea5e9,
       transparent: true,
-      opacity: 0.44,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.22,
       depthWrite: false,
     });
     const ringGlow = new THREE.Mesh(ringGlowGeo, ringGlowMat);
@@ -379,16 +378,16 @@ export default function HeroTurbine3D({ paused = false }) {
             />
           </g>
           {/* Hub & glowing cyan ring */}
-          <circle cx="180" cy="175" r="24" fill="#1e293b" />
+          <circle cx="180" cy="175" r="24" fill="#e2e8f0" />
           <circle
             cx="180"
             cy="175"
             r="22"
             fill="none"
-            stroke="#38bdf8"
+            stroke="#f97316"
             strokeWidth="3.5"
           />
-          <circle cx="180" cy="175" r="16" fill="#e2e8f0" />
+          <circle cx="180" cy="175" r="16" fill="#ffffff" />
         </svg>
       </div>
     );

@@ -13,12 +13,19 @@ import {
   YAxis,
 } from "recharts";
 import { fetchOverview, fetchRankings, fetchTimeseries } from "../api/client";
-import { COMPARISON_PALETTE, formatNumber, SOURCE_COLORS } from "../api/formatters";
+import {
+  COMPARISON_PALETTE,
+  formatNumber,
+  LIGHT_TOOLTIP_STYLE,
+  SOURCE_COLORS,
+} from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
 import { DeltaPill, FlipKpiCard } from "../components/BentoPrimitives";
 import ChartExplainer from "../components/ChartExplainer";
 import CoverageBanner from "../components/CoverageBanner";
+import EntityIcon from "../components/EntityIcon";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateBlocks";
+import TrendSparkline from "../components/TrendSparkline";
 import {
   filterRegionCountries,
   getRegionFilterQuery,
@@ -41,14 +48,6 @@ const METRIC_OPTIONS = [
   { key: "delta_twh", label: "Change vs compare year (TWh)" },
   { key: "delta_pp", label: "Change vs compare year (pp)" },
 ];
-
-const DARK_TOOLTIP_STYLE = {
-  background: "rgba(9, 17, 30, 0.96)",
-  border: "1px solid rgba(148, 163, 184, 0.28)",
-  borderRadius: "10px",
-  color: "#f1f5f9",
-  fontSize: "0.8rem",
-};
 
 const SHORT_PILL_LABELS = {
   "Latin America and Caribbean": "LatAm & Carib.",
@@ -151,7 +150,7 @@ export default function GeographyView({ filters }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [flippedCards, setFlippedCards] = useState({});
-  const [mapStyle, setMapStyle] = useState("dark");
+  const [mapStyle, setMapStyle] = useState("street");
   const [mapSearch, setMapSearch] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [inspectedArea, setInspectedArea] = useState("");
@@ -929,14 +928,18 @@ export default function GeographyView({ filters }) {
                   </div>
 
                   <div className="segmented" role="group" aria-label="Map style">
-                    {["dark", "street", "satellite"].map((styleKey) => (
+                    {[
+                      { key: "street", label: "Light" },
+                      { key: "dark", label: "Dark" },
+                      { key: "satellite", label: "Satellite" },
+                    ].map(({ key: styleKey, label: styleLabel }) => (
                       <button
                         key={styleKey}
                         type="button"
                         aria-pressed={mapStyle === styleKey}
                         onClick={() => setMapStyle(styleKey)}
                       >
-                        {styleKey.charAt(0).toUpperCase() + styleKey.slice(1)}
+                        {styleLabel}
                       </button>
                     ))}
                   </div>
@@ -1014,9 +1017,11 @@ export default function GeographyView({ filters }) {
                             onClick={() => handleSelectArea(item.area, item._kind)}
                           >
                             <span className="geo-search-item-left">
-                              <span
-                                className={`geo-pin-mini${item._kind === "region" ? " is-region" : ""}`}
-                                aria-hidden="true"
+                              <EntityIcon
+                                type={item._kind === "region" ? "region" : "country"}
+                                name={item.area}
+                                iso3={item.iso3_code}
+                                size="sm"
                               />
                               <strong>{item.area}</strong>
                               <span className="geo-iso-pill">
@@ -1101,10 +1106,11 @@ export default function GeographyView({ filters }) {
                         {unit ? <span className="geo-top3-unit">{unit}</span> : null}
                       </span>
                       <span className="geo-top3-name">
-                        <span
-                          className="geo-top3-dot"
-                          style={{ background: dotColors[idx % dotColors.length] }}
-                          aria-hidden="true"
+                        <EntityIcon
+                          type={areaScope === "regions" ? "region" : "country"}
+                          name={item.area}
+                          iso3={item.iso3_code}
+                          size="sm"
                         />
                         <strong>{item.area}</strong>
                       </span>
@@ -1157,18 +1163,22 @@ export default function GeographyView({ filters }) {
                           Rank
                         </th>
                         <th scope="col">Area</th>
-                        <th scope="col">ISO-3</th>
                         <th scope="col" className="align-right">
                           Last yr
                         </th>
                         <th scope="col" className="align-right">
                           {metricLabel}
                         </th>
+                        {metric !== "generation_twh" ? (
+                          <th scope="col" className="align-right">
+                            Generation (TWh)
+                          </th>
+                        ) : null}
                         <th scope="col" className="align-right">
-                          Generation (TWh)
+                          Intensity
                         </th>
                         <th scope="col" className="align-right">
-                          Intensity (gCO2e/kWh)
+                          Yearly Trend
                         </th>
                       </tr>
                     </thead>
@@ -1207,18 +1217,42 @@ export default function GeographyView({ filters }) {
                                   )
                                 }
                               >
-                                <strong>{row.area}</strong>
+                                <span className="entity-cell">
+                                  <EntityIcon
+                                    type={areaScope === "regions" ? "region" : "country"}
+                                    name={row.area}
+                                    iso3={row.iso3_code}
+                                    size="md"
+                                  />
+                                  <span className="entity-text-stack">
+                                    <strong>{row.area}</strong>
+                                    <span className="entity-sub">
+                                      {row.iso3_code || (areaScope === "regions" ? "Region" : "—")}
+                                    </span>
+                                  </span>
+                                </span>
                               </button>{" "}
                               {row.is_tiny_system ? (
                                 <span className="badge badge-warn">Tiny &lt;1 TWh</span>
                               ) : null}
                             </td>
-                            <td className="num">{row.iso3_code || "—"}</td>
                             <td className="align-right num">{row.last_observation_year}</td>
                             <td className="align-right num">{formatNumber(row.value, 2)}</td>
-                            <td className="align-right num">{formatNumber(row.generation_twh, 1)}</td>
+                            {metric !== "generation_twh" ? (
+                              <td className="align-right num">{formatNumber(row.generation_twh, 1)}</td>
+                            ) : null}
                             <td className="align-right num">
                               {formatNumber(row.emissions_intensity_gco2e_per_kwh, 0)}
+                            </td>
+                            <td className="align-right">
+                              <TrendSparkline
+                                values={row.yearly_trend}
+                                invertColor={
+                                  metric === "emissions_mtco2e" ||
+                                  metric === "emissions_intensity_gco2e_per_kwh"
+                                }
+                                label={`${row.area} yearly trend`}
+                              />
                             </td>
                           </tr>
                         );
@@ -1285,17 +1319,17 @@ export default function GeographyView({ filters }) {
                           data={compareQuery.data.points}
                           margin={{ top: 10, right: 20, bottom: 8, left: 8 }}
                         >
-                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.14)" />
-                          <XAxis dataKey="year" tick={{ fontSize: 12, fill: "#94a3b8" }} />
-                          <YAxis tick={{ fontSize: 12, fill: "#94a3b8" }} />
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                          <XAxis dataKey="year" tick={{ fontSize: 12, fill: "#64748b" }} />
+                          <YAxis tick={{ fontSize: 12, fill: "#64748b" }} />
                           <Tooltip
-                            contentStyle={DARK_TOOLTIP_STYLE}
+                            contentStyle={LIGHT_TOOLTIP_STYLE}
                             formatter={(val, name) => [
                               val === null || val === undefined ? "—" : formatNumber(val, 2),
                               name,
                             ]}
                           />
-                          <Legend wrapperStyle={{ fontSize: "0.78rem", color: "#cbd5e1" }} />
+                          <Legend wrapperStyle={{ fontSize: "0.78rem", color: "#475569" }} />
                           {compareQuery.data.areas.map((a, idx) => (
                             <Line
                               key={a}
@@ -1341,9 +1375,11 @@ export default function GeographyView({ filters }) {
             <div className="card ov-balance-card geo-detail-hero">
               <div className="ov-rail-head">
                 <span className="geo-detail-title-wrap">
-                  <span
-                    className={`geo-pin-mini is-pulse${isInspectingRegion ? " is-region" : ""}`}
-                    aria-hidden="true"
+                  <EntityIcon
+                    type={isInspectingRegion ? "region" : "country"}
+                    name={activeInspectedArea}
+                    iso3={inspectedRow?.iso3_code}
+                    size="md"
                   />
                   <h3 className="card-title" style={{ margin: 0 }}>
                     {activeInspectedArea || "Select a pin"}
@@ -1482,6 +1518,7 @@ export default function GeographyView({ filters }) {
                           aria-pressed={active}
                         >
                           <span className="geo-member-left">
+                            <EntityIcon type="country" name={c.area} iso3={c.iso3_code} size="sm" />
                             <span className="geo-member-rank num">#{c.rank}</span>
                             <span className="geo-member-name">{c.area}</span>
                           </span>
@@ -1519,7 +1556,7 @@ export default function GeographyView({ filters }) {
                           innerRadius={54}
                           outerRadius={80}
                           paddingAngle={2}
-                          stroke="rgba(6, 11, 20, 0.85)"
+                          stroke="#ffffff"
                           strokeWidth={2}
                           isAnimationActive={false}
                         >
@@ -1528,7 +1565,7 @@ export default function GeographyView({ filters }) {
                           ))}
                         </Pie>
                         <Tooltip
-                          contentStyle={DARK_TOOLTIP_STYLE}
+                          contentStyle={LIGHT_TOOLTIP_STYLE}
                           formatter={(val, name) => [`${formatNumber(val, 1)}%`, name]}
                         />
                       </PieChart>

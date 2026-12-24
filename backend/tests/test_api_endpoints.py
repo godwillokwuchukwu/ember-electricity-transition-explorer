@@ -109,6 +109,7 @@ def test_overview_timeseries_rankings_capacity_and_quality(api_client: TestClien
     rk_data = rk.json()
     assert rk_data["pagination"]["returned_count"] == 2
     assert rk_data["group_summary"] is not None
+    assert isinstance(rk_data["items"][0]["yearly_trend"], list)
 
     cap = api_client.get(
         "/api/capacity",

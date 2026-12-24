@@ -22,6 +22,7 @@ import {
 import { formatBytes, formatNumber } from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
 import ChartExplainer from "../components/ChartExplainer";
+import EntityIcon from "../components/EntityIcon";
 import CoverageHeatmap from "../components/CoverageHeatmap";
 import { ErrorState, LoadingState } from "../components/StateBlocks";
 import { useApiQuery } from "../hooks/useApiQuery";
@@ -626,7 +627,10 @@ export default function DataQualityView({ onDataSynced } = {}) {
               {[...val.reconciliation_checks, ...val.non_negativity_checks].map((chk) => (
                 <tr key={chk.check_id}>
                   <td>
-                    <code>{chk.check_id}</code>
+                    <span className="entity-cell">
+                      <EntityIcon type="check" name={chk.check_id} size="sm" />
+                      <code>{chk.check_id}</code>
+                    </span>
                   </td>
                   <td>
                     {chk.description}

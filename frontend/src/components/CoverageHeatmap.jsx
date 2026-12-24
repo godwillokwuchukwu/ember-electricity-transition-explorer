@@ -1,13 +1,13 @@
 import React, { useMemo } from "react";
 
 function cellColor(count, maxCount) {
-  if (!count || count <= 0) return "#0f1b2e";
+  if (!count || count <= 0) return "#f1f5f9";
   const ratio = count / Math.max(maxCount, 1);
-  if (ratio < 0.2) return "#16324f";
-  if (ratio < 0.45) return "#1b5270";
-  if (ratio < 0.75) return "#0284c7";
-  if (ratio < 0.95) return "#38bdf8";
-  return "#34d399";
+  if (ratio < 0.2) return "#dbeafe";
+  if (ratio < 0.45) return "#93c5fd";
+  if (ratio < 0.75) return "#38bdf8";
+  if (ratio < 0.95) return "#34d399";
+  return "#10b981";
 }
 
 /**
@@ -78,16 +78,16 @@ export default function CoverageHeatmap({ sourcesPerYear, sources }) {
       <div className="legend-row" aria-label="Coverage heatmap legend">
         <span>Areas present:</span>
         <span>
-          <span className="legend-swatch" style={{ background: "#0f1b2e" }} /> 0
+          <span className="legend-swatch" style={{ background: "#f1f5f9", border: "1px solid #cbd5e1" }} /> 0
         </span>
         <span>
-          <span className="legend-swatch" style={{ background: "#1b5270" }} /> Low
+          <span className="legend-swatch" style={{ background: "#93c5fd" }} /> Low
         </span>
         <span>
-          <span className="legend-swatch" style={{ background: "#0284c7" }} /> Mid
+          <span className="legend-swatch" style={{ background: "#38bdf8" }} /> Mid
         </span>
         <span>
-          <span className="legend-swatch" style={{ background: "#34d399" }} /> Full ({maxCount})
+          <span className="legend-swatch" style={{ background: "#10b981" }} /> Full ({maxCount})
         </span>
       </div>
     </div>

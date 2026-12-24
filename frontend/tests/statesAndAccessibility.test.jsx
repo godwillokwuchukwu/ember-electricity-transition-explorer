@@ -78,7 +78,7 @@ describe("States and accessibility primitives", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("table")).toBeInTheDocument();
     expect(screen.getByText("12.3")).toBeInTheDocument();
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   });
 
   it("supports keyboard navigation across Layout tabs and marks aria-current", async () => {

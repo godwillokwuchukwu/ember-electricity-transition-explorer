@@ -136,6 +136,7 @@ class RankingRow(BaseModel):
     delta_unit: str | None = None
     is_tiny_system: bool = False
     is_provisional: bool = False
+    yearly_trend: list[float] = Field(default_factory=list)
 
 
 class RankingsResponse(BaseModel):
