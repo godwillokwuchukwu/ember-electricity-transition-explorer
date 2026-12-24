@@ -28,4 +28,4 @@ services:
       - key: EMBER_PROVISIONAL_YEAR
         value: "2025"
       - key: CORS_ORIGINS
-        value: https://your-frontend.vercel.app
+        value: http://localhost:5173,http://127.0.0.1:5173,https://ember-electricity-transition-explorer.onrender.com

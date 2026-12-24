@@ -29,6 +29,19 @@ def test_root_returns_helpful_links(api_client: TestClient) -> None:
     assert body["frontend_dev_url"] == "http://localhost:5173"
 
 
+def test_cors_allows_vercel_frontend_origin(api_client: TestClient) -> None:
+    origin = "https://ember-electricity-transition-explorer.vercel.app"
+    resp = api_client.options(
+        "/api/overview",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert resp.status_code == 200
+    assert resp.headers.get("access-control-allow-origin") == origin
+
+
 def test_metadata_health_filters_and_openapi(api_client: TestClient) -> None:
     health = api_client.get("/api/health")
     assert health.status_code == 200

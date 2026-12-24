@@ -119,6 +119,12 @@ export default function HomeView({ onNavigate }) {
 
   const w = worldQuery.data;
   const k = w?.kpis;
+  const apiError = worldQuery.error || capQuery.error || dqQuery.error;
+  const retryAll = () => {
+    worldQuery.refetch();
+    capQuery.refetch();
+    dqQuery.refetch();
+  };
   const countryCount = w?.fixed_panel_summary?.country_count ?? null;
   const solarSnap = capQuery.data?.snapshot_by_fuel?.find((r) => r.source === "Solar");
   const windSnap = capQuery.data?.snapshot_by_fuel?.find((r) => r.source === "Wind");
@@ -266,7 +272,18 @@ export default function HomeView({ onNavigate }) {
                 <span className="hero-hud-label">{currentHud.label}</span>
                 <strong className="hero-hud-value num">{currentHud.value}</strong>
                 <span className="hero-hud-sub num">{currentHud.sub}</span>
-                <span className="hero-hud-detail">{currentHud.detail}</span>
+                {apiError ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ marginTop: "6px", padding: "3px 10px", fontSize: "0.75rem" }}
+                    onClick={retryAll}
+                  >
+                    API unavailable — click to retry
+                  </button>
+                ) : (
+                  <span className="hero-hud-detail">{currentHud.detail}</span>
+                )}
               </div>
             </div>
           </div>

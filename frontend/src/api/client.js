@@ -1,4 +1,41 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const DEFAULT_PROD_API_BASE = "https://ember-electricity-transition-explorer.onrender.com";
+
+function resolveApiBase() {
+  const configured = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/$/, "");
+  if (configured) return configured;
+  if (
+    typeof window !== "undefined" &&
+    window.location?.hostname &&
+    /\.(vercel\.app|netlify\.app|pages\.dev)$/i.test(window.location.hostname)
+  ) {
+    return DEFAULT_PROD_API_BASE;
+  }
+  return "";
+}
+
+const API_BASE = resolveApiBase();
+
+function sleepAbortable(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      const err = new Error("Aborted");
+      err.name = "AbortError";
+      reject(err);
+      return;
+    }
+    const id = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(id);
+      const err = new Error("Aborted");
+      err.name = "AbortError";
+      reject(err);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 const MAX_CACHE_ENTRIES = 150;
 const RESPONSE_CACHE = new Map();
@@ -78,41 +115,64 @@ async function requestJson(path, params = {}, requiredKeys = [], signal = undefi
     return assertShape(cached, requiredKeys, path);
   }
 
-  let response;
-  try {
-    response = await fetch(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      signal,
-    });
-  } catch (err) {
-    if (err?.name === "AbortError") throw err;
-    throw new ApiClientError({
-      status: 0,
-      errorCode: "network_error",
-      message: "Unable to reach the backend API. Ensure the FastAPI server is running.",
-    });
+  const canRetry = import.meta.env.MODE !== "test";
+  const retryDelays = canRetry ? [2000, 4000] : [];
+
+  for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(url, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal,
+      });
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      if (attempt < retryDelays.length) {
+        await sleepAbortable(retryDelays[attempt], signal);
+        continue;
+      }
+      throw new ApiClientError({
+        status: 0,
+        errorCode: "network_error",
+        message: "Unable to reach the backend API. Ensure the FastAPI server is running.",
+      });
+    }
+
+    if (
+      (response.status === 502 || response.status === 503 || response.status === 504) &&
+      attempt < retryDelays.length
+    ) {
+      await sleepAbortable(retryDelays[attempt], signal);
+      continue;
+    }
+
+    let body = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+
+    if (!response.ok) {
+      throw new ApiClientError({
+        status: response.status,
+        errorCode: body?.error_code || `http_${response.status}`,
+        message: body?.message || `API returned HTTP ${response.status}`,
+        allowedValues: body?.allowed_values || null,
+      });
+    }
+
+    const validated = assertShape(body, requiredKeys, path);
+    setCached(cacheKey, validated);
+    return validated;
   }
 
-  let body = null;
-  try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
-
-  if (!response.ok) {
-    throw new ApiClientError({
-      status: response.status,
-      errorCode: body?.error_code || `http_${response.status}`,
-      message: body?.message || `API returned HTTP ${response.status}`,
-      allowedValues: body?.allowed_values || null,
-    });
-  }
-
-  const validated = assertShape(body, requiredKeys, path);
-  setCached(cacheKey, validated);
-  return validated;
+  throw new ApiClientError({
+    status: 0,
+    errorCode: "network_error",
+    message: "Unable to reach the backend API after retries.",
+  });
 }
 
 export function fetchHealth(signal) {
