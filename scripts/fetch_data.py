@@ -18,7 +18,8 @@ from pathlib import Path
 DEFAULT_OUTPUT = Path("data/release_generation_yearly_global.csv")
 DEFAULT_DATASET_PAGE = "https://ember-energy.org/data/yearly-electricity-data/"
 DEFAULT_CSV_URL = (
-    "https://files.ember-energy.org/public-downloads/yearly_full_release_long_format.csv"
+    "https://files.ember-energy.org/public-downloads/generation/outputs/"
+    "release_generation_yearly_global.csv"
 )
 
 
@@ -68,7 +69,11 @@ def download_csv(url: str, output_path: Path) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = output_path.with_suffix(output_path.suffix + ".part")
     try:
-        with urllib.request.urlopen(url, timeout=60) as resp, tmp_path.open("wb") as out:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "EmberElectricityTransitionExplorer/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp, tmp_path.open("wb") as out:
             while True:
                 chunk = resp.read(1024 * 1024)
                 if not chunk:

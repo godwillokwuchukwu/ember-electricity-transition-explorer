@@ -1,0 +1,19 @@
+.git
+.github
+.venv
+backend/.venv
+**/__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+frontend/node_modules
+frontend/dist
+data
+*.csv
+*.parquet
+*.db*
+.env
+.env.local
+docs
+Ember yearly electricity data diagnostic and cleaning report.md
+ember_dashboard_master_prompt.md

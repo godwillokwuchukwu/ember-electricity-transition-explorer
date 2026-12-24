@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
@@ -10,9 +11,10 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
-from app.config import Settings, get_settings
+from app.config import Settings, get_repo_root, get_settings
 from app.forecasting import run_forecast_pipeline
 from app.ingestion import EmberRepository, InMemoryEmberRepository, sync_with_ember_api
 from app.schemas import ErrorResponse, ForecastRequest
@@ -150,17 +152,41 @@ def create_app(
         )
         return JSONResponse(status_code=422, content=payload.model_dump())
 
-    @app.get("/", tags=["root"])
-    async def root() -> dict[str, str]:
-        return {
-            "service": "Ember Electricity Transition Explorer API",
-            "status": "ok",
-            "docs": "/docs",
-            "health": "/api/health",
-            "frontend_dev_url": "http://localhost:5173",
-        }
+    serve_frontend_flag = os.getenv("SERVE_FRONTEND", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    dist_dir = get_repo_root() / "frontend" / "dist"
+    index_html = dist_dir / "index.html"
+    serve_ui = serve_frontend_flag and index_html.exists()
 
     app.include_router(router)
+
+    if serve_ui:
+        assets_dir = dist_dir / "assets"
+        images_dir = dist_dir / "images"
+        if assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+        if images_dir.exists():
+            app.mount("/images", StaticFiles(directory=str(images_dir)), name="images")
+
+        @app.get("/", include_in_schema=False)
+        async def serve_spa_root() -> FileResponse:
+            return FileResponse(str(index_html))
+    else:
+
+        @app.get("/", tags=["root"])
+        async def root() -> dict[str, str]:
+            return {
+                "service": "Ember Electricity Transition Explorer API",
+                "status": "ok",
+                "docs": "/docs",
+                "health": "/api/health",
+                "frontend_dev_url": "http://localhost:5173",
+            }
+
     return app
 
 
