@@ -1,64 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
-import * as THREE from "three";
-import { formatNumber } from "../api/formatters";
+import React, { Suspense, lazy, useEffect, useState } from "react";
+import { formatNumber, formatPct } from "../api/formatters";
+import { JOURNEY_STEPS, MACHINES, STAGES } from "../data/electricityFlowData";
 
-const STAGES = [
-  {
-    id: "generation",
-    label: "1. Generation Mix",
-    viewId: "mix",
-    cta: "Open Electricity Mix",
-    color: "#d99b26",
-    cameraPos: [-6.8, 3.6, 8.8],
-    lookAt: [-3.4, 0.2, 0],
-    summary:
-      "Electricity enters the system from 9 mutually exclusive fuel sources: Clean (Solar, Wind, Hydro, Nuclear, Bioenergy, Other renewables) and Fossil (Coal, Gas, Other fossil).",
-  },
-  {
-    id: "grid",
-    label: "2. Grids & Flexibility",
-    viewId: "overview",
-    cta: "Open Overview",
-    color: "#1c5d63",
-    cameraPos: [0, 3.4, 8.2],
-    lookAt: [0, 0.3, 0],
-    summary:
-      "Total generation aggregates the 9 fuels (never subtotals). As variable solar and wind grow, transmission grids, interconnections, and utility battery storage balance hourly demand.",
-  },
-  {
-    id: "trade",
-    label: "3. Trade & Demand",
-    viewId: "geography",
-    cta: "Open Geography",
-    color: "#3b9ab2",
-    cameraPos: [5.8, 3.6, 8.6],
-    lookAt: [3.2, 0.1, 0],
-    summary:
-      "Demand equals Total generation + Net imports (negative = net exporter). Ember flags Net imports FALSE in Is aggregated source — filtering FALSE alone yields Demand, not generation.",
-  },
-  {
-    id: "capacity",
-    label: "4. Capacity & Utilisation",
-    viewId: "capacity",
-    cta: "Open Capacity",
-    color: "#5b8c5a",
-    cameraPos: [-2.6, 5.8, 7.6],
-    lookAt: [-1.2, 0.2, 0],
-    summary:
-      "Installed capacity (GW) feeds generation (TWh). Because coal/gas report gross and solar mixes AC/DC ratings, gen / (cap × 8.76) is shown strictly as a rough annual utilisation proxy.",
-  },
-  {
-    id: "quality",
-    label: "5. Emissions & 20 Checks",
-    viewId: "quality",
-    cta: "Open 20-Problem Diagnosis",
-    color: "#c77d4e",
-    cameraPos: [4.6, 1.8, 9.2],
-    lookAt: [1.5, -0.3, 0],
-    summary:
-      "Lifecycle emissions (MtCO2e) are modelled from emission factors — not stack sensors. Our validation layer checks all 104,169 rows and publishes 20 clickable diagnostic findings.",
-  },
-];
+const InteractivePowerGrid3D = lazy(() => import("./InteractivePowerGrid3D"));
 
 function detectWebGL() {
   try {
@@ -72,261 +16,132 @@ function detectWebGL() {
   }
 }
 
+function getEmberReadout(key, overview) {
+  const k = overview?.kpis;
+  const yr = overview?.year ?? 2025;
+  switch (key) {
+    case "wind":
+      return {
+        label: `World Wind Share (${yr}*)`,
+        value: k ? formatPct(k.wind_share_pct, 1) : "—",
+        note: "Mutually exclusive fuel row in Ember's 9-fuel mix.",
+      };
+    case "solar":
+      return {
+        label: `World Solar Share (${yr}*)`,
+        value: k ? formatPct(k.solar_share_pct, 1) : "—",
+        note: "Fastest-growing electricity source globally (DC/AC capacity caveats apply).",
+      };
+    case "clean":
+      return {
+        label: `World Clean Share (${yr}*)`,
+        value: k ? formatPct(k.clean_share_pct, 1) : "—",
+        note: "Clean = Renewables + Nuclear (includes Bioenergy).",
+      };
+    case "renewables":
+      return {
+        label: `World Renewables Share (${yr}*)`,
+        value: k ? formatPct(k.renewables_share_pct, 1) : "—",
+        note: "Hydro, Wind, Solar, Bioenergy, and Other renewables combined.",
+      };
+    case "intensity":
+      return {
+        label: `Lifecycle Intensity (${yr}*)`,
+        value: k ? `${formatNumber(k.emissions_intensity_gco2e_per_kwh, 0)} gCO₂e/kWh` : "—",
+        note: "Modelled lifecycle emissions divided by total generation (never stack sensors).",
+      };
+    case "demand":
+    case "total":
+    default:
+      return {
+        label: `World Total Generation (${yr}*)`,
+        value: k ? `${formatNumber(k.total_generation_twh, 0)} TWh` : "—",
+        note: "Aggregates the 9 mutually exclusive fuel rows (never subtotals).",
+      };
+  }
+}
+
 export default function ElectricityFlow3D({ overview, onNavigate }) {
-  const mountRef = useRef(null);
   const [webglOk] = useState(() => (typeof window !== "undefined" ? detectWebGL() : false));
-  const [activeStageIdx, setActiveStageIdx] = useState(1);
+  const [viewMode, setViewMode] = useState(() => (detectWebGL() ? "3d" : "photo"));
+  const [activeStageIdx, setActiveStageIdx] = useState(0);
+  const [activeNodeId, setActiveNodeId] = useState("wind");
   const [paused, setPaused] = useState(false);
-
-  const stageRef = useRef(activeStageIdx);
-  const pausedRef = useRef(paused);
-  const targetCamRef = useRef(null);
-
-  useEffect(() => {
-    stageRef.current = activeStageIdx;
-    const st = STAGES[activeStageIdx];
-    targetCamRef.current = {
-      pos: new THREE.Vector3(...st.cameraPos),
-      look: new THREE.Vector3(...st.lookAt),
-    };
-  }, [activeStageIdx]);
+  const [autoTour, setAutoTour] = useState(false);
+  const [resetSignal, setResetSignal] = useState(0);
+  const [timeOfDay, setTimeOfDay] = useState(13.5);
+  const [windSpeed, setWindSpeed] = useState(10);
+  const [dayCycle, setDayCycle] = useState(false);
 
   useEffect(() => {
-    pausedRef.current = paused;
-  }, [paused]);
-
-  useEffect(() => {
-    if (!webglOk || !mountRef.current) return undefined;
-    const container = mountRef.current;
-    const width = container.clientWidth || 800;
-    const height = container.clientHeight || 360;
-
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    } catch {
-      return undefined;
-    }
-
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
-    container.innerHTML = "";
-    container.appendChild(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#08101c");
-
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-    camera.position.set(0, 3.8, 10.2);
-    const currentLook = new THREE.Vector3(0, 0.2, 0);
-
-    // Dark cinematic energy-studio lighting
-    scene.add(new THREE.AmbientLight(0x8bb4e8, 0.52));
-    const keyLight = new THREE.DirectionalLight(0x67d3ff, 1.15);
-    keyLight.position.set(-6, 9, 8);
-    scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight(0xf59e0b, 0.72);
-    fillLight.position.set(8, 3.5, -4);
-    scene.add(fillLight);
-
-    // Subtle dark architectural grid floor
-    const grid = new THREE.GridHelper(22, 22, 0x1e334d, 0x111f32);
-    grid.position.y = -1.6;
-    scene.add(grid);
-
-    const disposables = [];
-    const makeBlock = (w, h, d, color, x, y, z) => {
-      const geo = new THREE.BoxGeometry(w, h, d);
-      const mat = new THREE.MeshStandardMaterial({
-        color,
-        roughness: 0.3,
-        metalness: 0.32,
-        emissive: color,
-        emissiveIntensity: 0.12,
+    if (!dayCycle || paused) return undefined;
+    const id = window.setInterval(() => {
+      setTimeOfDay((prev) => {
+        const next = prev + 0.12;
+        return next > 22.5 ? 6.0 : Number(next.toFixed(2));
       });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(x, y, z);
-      scene.add(mesh);
-      disposables.push(geo, mat);
-      return mesh;
-    };
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [dayCycle, paused]);
 
-    // Scale node heights loosely from live World shares when available
-    const renShare = overview?.kpis?.renewables_share_pct ?? 33.7;
-    const solShare = overview?.kpis?.solar_share_pct ?? 9.0;
-    const wndShare = overview?.kpis?.wind_share_pct ?? 8.5;
-    const fosShare = overview?.kpis?.fossil_share_pct ?? 57.9;
+  const solarFactor = Math.max(0, Math.sin(((timeOfDay - 6) / 12) * Math.PI));
+  const batteryCharging = solarFactor > 0.35;
+  const isEvening = timeOfDay < 7.2 || timeOfDay >= 17.8;
+  const formattedHour = `${String(Math.floor(timeOfDay)).padStart(2, "0")}:${
+    timeOfDay % 1 >= 0.5 ? "30" : "00"
+  }`;
 
-    const sources = [
-      { color: 0xf59e0b, y: 1.5, z: -1.8, h: Math.max(0.55, solShare / 10) }, // Solar
-      { color: 0x38bdf8, y: 0.8, z: -0.7, h: Math.max(0.55, wndShare / 10) }, // Wind
-      { color: 0x34d399, y: 0.0, z: 0.3, h: Math.max(0.75, renShare / 28) }, // Hydro / Bio / Nuclear
-      { color: 0x64748b, y: -0.8, z: 1.4, h: Math.max(0.95, fosShare / 35) }, // Fossil
-    ];
-
-    // Left: Generation source blocks
-    const sourceMeshes = sources.map((s) => makeBlock(1.4, s.h, 0.9, s.color, -4.8, s.y * 0.6, s.z));
-
-    // Center: Grid + Storage hub
-    const hubGeo = new THREE.CylinderGeometry(1.15, 1.3, 1.5, 24);
-    const hubMat = new THREE.MeshStandardMaterial({
-      color: 0x0f293d,
-      roughness: 0.25,
-      metalness: 0.52,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.16,
-    });
-    const hub = new THREE.Mesh(hubGeo, hubMat);
-    hub.position.set(0, 0.05, 0);
-    scene.add(hub);
-    disposables.push(hubGeo, hubMat);
-
-    // Glowing cyan storage battery ring around hub
-    const ringGeo = new THREE.TorusGeometry(1.75, 0.08, 12, 48);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.88,
-    });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.05;
-    scene.add(ring);
-    disposables.push(ringGeo, ringMat);
-
-    // Right: Demand, Net imports, Lifecycle Emissions
-    const outputs = [
-      { color: 0x22d3ee, y: 0.9, z: -1.1, h: 1.55 }, // Demand
-      { color: 0x94a3b8, y: 0.0, z: 0.3, h: 0.85 }, // Net imports
-      { color: 0xfb923c, y: -0.7, z: 1.6, h: 1.15 }, // Emissions (MtCO2e)
-    ];
-    outputs.forEach((o) => makeBlock(1.45, o.h, 0.95, o.color, 4.8, o.y * 0.55, o.z));
-
-    // Flow curves + animated energy particles
-    const curves = [];
-    const particles = [];
-    const sphereGeo = new THREE.SphereGeometry(0.115, 12, 12);
-    disposables.push(sphereGeo);
-
-    const addFlow = (p0, p1, colorHex, count = 3, speed = 0.22) => {
-      const mid = new THREE.Vector3(
-        (p0.x + p1.x) / 2,
-        Math.max(p0.y, p1.y) + 0.55,
-        (p0.z + p1.z) / 2
-      );
-      const curve = new THREE.CatmullRomCurve3([p0, mid, p1]);
-      const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.045, 8, false);
-      const tubeMat = new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 0.65,
+  useEffect(() => {
+    if (!autoTour || paused) return undefined;
+    const id = window.setInterval(() => {
+      setActiveNodeId((prev) => {
+        const idx = MACHINES.findIndex((n) => n.id === prev);
+        const next = MACHINES[(idx + 1) % MACHINES.length];
+        setActiveStageIdx(next.stageIdx);
+        return next.id;
       });
-      scene.add(new THREE.Mesh(tubeGeo, tubeMat));
-      disposables.push(tubeGeo, tubeMat);
-      curves.push(curve);
-
-      const pMat = new THREE.MeshBasicMaterial({ color: colorHex });
-      disposables.push(pMat);
-      for (let i = 0; i < count; i += 1) {
-        const mesh = new THREE.Mesh(sphereGeo, pMat);
-        scene.add(mesh);
-        particles.push({ mesh, curve, t: i / count, speed });
-      }
-    };
-
-    sources.forEach((s) => {
-      addFlow(new THREE.Vector3(-4.1, s.y * 0.6, s.z), new THREE.Vector3(-1.05, 0.15, 0), s.color, 3, 0.22);
-    });
-    outputs.forEach((o) => {
-      addFlow(new THREE.Vector3(1.05, 0.15, 0), new THREE.Vector3(4.05, o.y * 0.55, o.z), o.color, 3, 0.2);
-    });
-
-    // Pointer drag orbit support
-    let isDragging = false;
-    let lastX = 0;
-    let userYaw = 0;
-
-    const onDown = (e) => {
-      isDragging = true;
-      lastX = e.clientX;
-      targetCamRef.current = null;
-    };
-    const onMove = (e) => {
-      if (!isDragging) return;
-      const dx = e.clientX - lastX;
-      lastX = e.clientX;
-      userYaw += dx * 0.008;
-    };
-    const onUp = () => {
-      isDragging = false;
-    };
-    renderer.domElement.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-
-    const resizeObserver = new ResizeObserver(() => {
-      const nw = container.clientWidth || 800;
-      const nh = container.clientHeight || 360;
-      camera.aspect = nw / nh;
-      camera.updateProjectionMatrix();
-      renderer.setSize(nw, nh);
-    });
-    resizeObserver.observe(container);
-
-    let rafId = 0;
-    let lastTime = performance.now();
-    const animate = (now) => {
-      rafId = requestAnimationFrame(animate);
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
-      lastTime = now;
-
-      if (!pausedRef.current) {
-        ring.rotation.z += dt * 0.28;
-        sourceMeshes.forEach((m, idx) => {
-          m.position.y = sources[idx].y * 0.6 + Math.sin(now * 0.0015 + idx) * 0.04;
-        });
-        particles.forEach((p) => {
-          p.t = (p.t + dt * p.speed) % 1;
-          p.curve.getPointAt(p.t, p.mesh.position);
-        });
-      }
-
-      if (targetCamRef.current) {
-        camera.position.lerp(targetCamRef.current.pos, 0.06);
-        currentLook.lerp(targetCamRef.current.look, 0.06);
-        camera.lookAt(currentLook);
-      } else if (Math.abs(userYaw) > 0.0001) {
-        const radius = Math.hypot(camera.position.x, camera.position.z);
-        const angle = Math.atan2(camera.position.x, camera.position.z) - userYaw;
-        camera.position.x = Math.sin(angle) * radius;
-        camera.position.z = Math.cos(angle) * radius;
-        camera.lookAt(currentLook);
-        userYaw *= 0.85;
-      }
-
-      renderer.render(scene, camera);
-    };
-    rafId = requestAnimationFrame(animate);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      resizeObserver.disconnect();
-      renderer.domElement.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      disposables.forEach((d) => d.dispose?.());
-      renderer.dispose();
-    };
-  }, [webglOk, overview]);
+    }, 5200);
+    return () => window.clearInterval(id);
+  }, [autoTour, paused]);
 
   const activeStage = STAGES[activeStageIdx];
-  const worldGen = overview?.kpis?.total_generation_twh;
-  const renShare = overview?.kpis?.renewables_share_pct;
+  const activeNodeIdx = Math.max(0, MACHINES.findIndex((n) => n.id === activeNodeId));
+  const activeNode = MACHINES[activeNodeIdx];
+  const readout = getEmberReadout(activeNode.emberKey, overview);
+  const isCableActive = (group) => activeStage.activeCables.includes(group);
+
+  const handleStageSelect = (idx) => {
+    setActiveStageIdx(idx);
+    setActiveNodeId(STAGES[idx].defaultNode);
+    setAutoTour(false);
+  };
+
+  const handleNodeSelectById = (id) => {
+    const found = MACHINES.find((n) => n.id === id);
+    if (!found) return;
+    setActiveNodeId(found.id);
+    setActiveStageIdx(found.stageIdx);
+    setAutoTour(false);
+  };
+
+  const stepNode = (delta) => {
+    const nextIdx = (activeNodeIdx + delta + MACHINES.length) % MACHINES.length;
+    const next = MACHINES[nextIdx];
+    setActiveNodeId(next.id);
+    setActiveStageIdx(next.stageIdx);
+    setAutoTour(false);
+  };
 
   return (
-    <div className="flow3d-card">
+    <div className="flow-scene-wrapper">
+      {/* Top Toolbar */}
       <div className="flow3d-toolbar">
-        <div className="chip-row" style={{ marginTop: 0 }} role="tablist" aria-label="Electricity system stages">
+        <div
+          className="chip-row"
+          style={{ marginTop: 0 }}
+          role="tablist"
+          aria-label="Electricity system stages"
+        >
           {STAGES.map((st, idx) => (
             <button
               key={st.id}
@@ -335,77 +150,362 @@ export default function ElectricityFlow3D({ overview, onNavigate }) {
               aria-selected={activeStageIdx === idx}
               className={`chip${activeStageIdx === idx ? " active-tab" : ""}`}
               aria-pressed={activeStageIdx === idx}
-              onClick={() => setActiveStageIdx(idx)}
+              onClick={() => handleStageSelect(idx)}
             >
               <span className="swatch" style={{ backgroundColor: st.color }} />
               {st.label}
             </button>
           ))}
         </div>
-        {webglOk ? (
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button type="button" className="btn" onClick={() => setPaused((p) => !p)}>
-              {paused ? "Resume flow" : "Pause flow"}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setActiveStageIdx(1);
-                targetCamRef.current = {
-                  pos: new THREE.Vector3(0, 3.8, 10.2),
-                  look: new THREE.Vector3(0, 0.2, 0),
-                };
-              }}
-            >
-              Reset view
-            </button>
-          </div>
-        ) : null}
+
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          {webglOk ? (
+            <div className="segmented" role="group" aria-label="Scene view mode">
+              <button
+                type="button"
+                aria-pressed={viewMode === "3d"}
+                onClick={() => setViewMode("3d")}
+              >
+                Interactive 5D World
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === "photo"}
+                onClick={() => setViewMode("photo")}
+              >
+                Photorealistic View
+              </button>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            className={`btn${autoTour && !paused ? " btn-primary" : ""}`}
+            aria-pressed={autoTour}
+            onClick={() => {
+              setPaused(false);
+              setAutoTour((prev) => !prev);
+            }}
+          >
+            {autoTour && !paused ? "Stop tour" : "Auto-tour"}
+          </button>
+          <button type="button" className="btn" onClick={() => setPaused((p) => !p)}>
+            {paused ? "Resume flow" : "Pause flow"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setActiveStageIdx(0);
+              setActiveNodeId("wind");
+              setPaused(false);
+              setAutoTour(false);
+              setResetSignal((n) => n + 1);
+            }}
+          >
+            Reset view
+          </button>
+        </div>
       </div>
 
-      {webglOk ? (
-        <div
-          ref={mountRef}
-          className="flow3d-canvas"
-          role="img"
-          aria-label="Interactive 3D electricity flow from generation sources through grid storage to demand, trade, and emissions"
-        />
-      ) : (
-        <div className="flow3d-fallback" role="region" aria-label="Electricity system flow diagram">
-          <div className="flow-step-row">
-            <div className="flow-node">
-              <strong>9 Fuel Sources</strong>
-              <span>Solar · Wind · Hydro · Nuclear · Bio · Fossil</span>
-            </div>
-            <span className="flow-arrow" aria-hidden="true">→</span>
-            <div className="flow-node hub">
-              <strong>Grid &amp; Storage Hub</strong>
-              <span>Total gen: {formatNumber(worldGen, 0)} TWh</span>
-            </div>
-            <span className="flow-arrow" aria-hidden="true">→</span>
-            <div className="flow-node">
-              <strong>Demand · Trade · Emissions</strong>
-              <span>Renewables: {formatNumber(renShare, 1)}%</span>
+      {/* 4D Time-of-Day & 5D Wind/Battery Physics Control Bar */}
+      {viewMode === "3d" && webglOk ? (
+        <div className="flow5d-controls-bar" role="region" aria-label="4D time of day and 5D wind physics controls">
+          <div className="flow5d-slider-group">
+            <label htmlFor="flow5d-time">
+              <strong>Time of day</strong> <span className="num">{formattedHour}</span>
+            </label>
+            <input
+              id="flow5d-time"
+              type="range"
+              min="6"
+              max="22.5"
+              step="0.5"
+              value={timeOfDay}
+              onChange={(e) => {
+                setDayCycle(false);
+                setTimeOfDay(Number(e.target.value));
+              }}
+            />
+            <div className="flow5d-preset-row">
+              {[
+                { label: "Dawn", val: 6.5 },
+                { label: "Midday", val: 12.5 },
+                { label: "Sunset", val: 18.0 },
+                { label: "Night", val: 21.5 },
+              ].map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className={`flow5d-preset-btn${Math.abs(timeOfDay - p.val) < 0.8 ? " is-active" : ""}`}
+                  onClick={() => {
+                    setDayCycle(false);
+                    setTimeOfDay(p.val);
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`flow5d-preset-btn${dayCycle ? " is-active" : ""}`}
+                onClick={() => setDayCycle((prev) => !prev)}
+              >
+                {dayCycle ? "Stop Cycle" : "Cycle Day/Night"}
+              </button>
             </div>
           </div>
+
+          <div className="flow5d-slider-group">
+            <label htmlFor="flow5d-wind">
+              <strong>Wind speed</strong> <span className="num">{windSpeed} m/s</span>
+            </label>
+            <input
+              id="flow5d-wind"
+              type="range"
+              min="2"
+              max="18"
+              step="1"
+              value={windSpeed}
+              onChange={(e) => setWindSpeed(Number(e.target.value))}
+            />
+            <span className="flow5d-sim-note">Educational live physics simulation</span>
+          </div>
+
+          <div className="flow5d-status-strip">
+            <span className={`flow5d-pill${solarFactor > 0.15 ? " is-solar" : ""}`}>
+              Solar: {solarFactor > 0.65 ? "Peak" : solarFactor > 0.15 ? "Active" : "Sleeping"}
+            </span>
+            <span className="flow5d-pill is-wind">Wind: {windSpeed} m/s</span>
+            <span className={`flow5d-pill${batteryCharging ? " is-charge" : " is-discharge"}`}>
+              Battery: {batteryCharging ? "Charging" : "Discharging"}
+            </span>
+            <span className={`flow5d-pill${isEvening ? " is-lights" : ""}`}>
+              Home Lights: {isEvening ? "Evening Glow" : "Daylight"}
+            </span>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Mode A: True Freely Navigable Daylight 5D Digital Twin */}
+      {viewMode === "3d" && webglOk ? (
+        <Suspense
+          fallback={
+            <div className="flow3d-world-stage flow3d-loading">
+              Loading interactive 5D electricity world…
+            </div>
+          }
+        >
+          <InteractivePowerGrid3D
+            activeMachineId={activeNodeId}
+            activeCables={activeStage.activeCables}
+            paused={paused}
+            resetSignal={resetSignal}
+            timeOfDay={timeOfDay}
+            windSpeed={windSpeed}
+            onSelectMachine={handleNodeSelectById}
+          />
+        </Suspense>
+      ) : (
+        /* Mode B: Companion Photorealistic Animated View (also graceful fallback without WebGL) */
+        <div
+          className={`flow-scene-stage${paused ? " is-paused" : ""}`}
+          role="region"
+          aria-label="Photorealistic animated electricity flow from wind turbines and solar farm through transformer, battery storage, transmission towers, and substation into home lights"
+        >
+          <img
+            src="/images/electricity-grid-scene.jpg"
+            alt="Photorealistic daylight landscape showing wind turbines and solar panels connected through a step-up transformer, utility battery storage, high-voltage transmission towers, and a neighborhood distribution substation to a modern cutaway house with glowing interior lights and an EV charger"
+            className="flow-scene-img"
+          />
+
+          <svg
+            viewBox="0 0 1000 562"
+            preserveAspectRatio="xMidYMid slice"
+            className="flow-svg-overlay"
+            aria-hidden="true"
+          >
+            <defs>
+              <radialGradient id="flowSunGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#fde047" stopOpacity="0.65" />
+                <stop offset="55%" stopColor="#fbbf24" stopOpacity="0.18" />
+                <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id="flowRoomGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#fde68a" stopOpacity="0.72" />
+                <stop offset="50%" stopColor="#f59e0b" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id="flowEvGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#34d399" stopOpacity="0.85" />
+                <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+              </radialGradient>
+              <filter id="flowSoftGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="2.6" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            <g className="flow-sun-group">
+              <circle cx="94" cy="434" r="46" fill="url(#flowSunGlow)" className="flow-sun-pulse" />
+              <line x1="18" y1="24" x2="88" y2="420" stroke="#fef08a" strokeWidth="14" strokeOpacity="0.11" />
+              <line x1="56" y1="0" x2="148" y2="425" stroke="#fde047" strokeWidth="10" strokeOpacity="0.09" />
+            </g>
+
+            <g className="flow-breeze-group" fill="none" strokeLinecap="round">
+              <path d="M -20 112 Q 70 96 165 118 T 290 108" className="flow-wind-streak s1" />
+              <path d="M -10 148 Q 85 130 185 152 T 310 138" className="flow-wind-streak s2" />
+              <path d="M -30 186 Q 75 170 175 190 T 305 178" className="flow-wind-streak s3" />
+              <path d="M 10 226 Q 95 212 190 230 T 285 216" className="flow-wind-streak s1" />
+            </g>
+
+            <g className="flow-turbine-spin" style={{ transformOrigin: "103px 155px" }}>
+              <path d="M 103 88 A 67 67 0 0 1 162 124" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth="2.4" strokeLinecap="round" />
+              <path d="M 162 186 A 67 67 0 0 1 103 222" fill="none" stroke="rgba(186,230,253,0.55)" strokeWidth="2" strokeLinecap="round" />
+              <path d="M 44 186 A 67 67 0 0 1 44 124" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="2" strokeLinecap="round" />
+            </g>
+            <g className="flow-turbine-spin fast" style={{ transformOrigin: "196px 180px" }}>
+              <path d="M 196 128 A 52 52 0 0 1 242 155" fill="none" stroke="rgba(255,255,255,0.58)" strokeWidth="2" strokeLinecap="round" />
+              <path d="M 240 208 A 52 52 0 0 1 196 232" fill="none" stroke="rgba(186,230,253,0.48)" strokeWidth="1.8" strokeLinecap="round" />
+              <path d="M 152 204 A 52 52 0 0 1 152 156" fill="none" stroke="rgba(255,255,255,0.48)" strokeWidth="1.8" strokeLinecap="round" />
+            </g>
+
+            <g filter="url(#flowSoftGlow)" fill="none" strokeLinecap="round">
+              <path d="M 96 294 Q 150 315 215 335 T 255 348" stroke="#0ea5e9" strokeWidth={isCableActive("wind") ? "3.2" : "1.8"} opacity={isCableActive("wind") ? "0.95" : "0.35"} />
+              <path d="M 96 294 Q 150 315 215 335 T 255 348" stroke="#e0f2fe" strokeWidth={isCableActive("wind") ? "2.6" : "1.2"} className="flow-wire-pulse" opacity={isCableActive("wind") ? "1" : "0.3"} />
+              <path d="M 140 422 Q 190 398 228 380 T 262 365" stroke="#f59e0b" strokeWidth={isCableActive("solar") ? "3.4" : "1.8"} opacity={isCableActive("solar") ? "0.95" : "0.35"} />
+              <path d="M 140 422 Q 190 398 228 380 T 262 365" stroke="#fef9c3" strokeWidth={isCableActive("solar") ? "2.6" : "1.2"} className="flow-wire-pulse" opacity={isCableActive("solar") ? "1" : "0.3"} />
+              <path d="M 336 376 Q 372 396 406 408" stroke="#10b981" strokeWidth={isCableActive("battery") ? "3.4" : "2"} opacity={isCableActive("battery") ? "0.95" : "0.4"} />
+              <path d="M 336 376 Q 372 396 406 408" stroke="#d1fae5" strokeWidth={isCableActive("battery") ? "2.6" : "1.4"} className="flow-wire-pulse" opacity={isCableActive("battery") ? "1" : "0.35"} />
+              <path d="M 594 398 Q 626 384 656 368" stroke="#10b981" strokeWidth={isCableActive("battery") ? "3.2" : "1.9"} opacity={isCableActive("battery") ? "0.95" : "0.4"} />
+              <path d="M 594 398 Q 626 384 656 368" stroke="#d1fae5" strokeWidth={isCableActive("battery") ? "2.4" : "1.3"} className="flow-wire-pulse slow" opacity={isCableActive("battery") ? "1" : "0.35"} />
+              <path d="M 256 310 Q 360 328 461 232 Q 512 272 562 240 Q 608 294 654 318" stroke="#0284c7" strokeWidth={isCableActive("hv") ? "3.2" : "1.9"} opacity={isCableActive("hv") ? "0.95" : "0.4"} />
+              <path d="M 256 310 Q 360 328 461 232 Q 512 272 562 240 Q 608 294 654 318" stroke="#bae6fd" strokeWidth={isCableActive("hv") ? "2.6" : "1.3"} className="flow-wire-pulse fast" opacity={isCableActive("hv") ? "1" : "0.35"} />
+              <path d="M 676 332 Q 696 316 713 305 Q 748 318 776 340" stroke="#f97316" strokeWidth={isCableActive("dist") || isCableActive("house") ? "3.4" : "2"} opacity={isCableActive("dist") || isCableActive("house") ? "0.95" : "0.42"} />
+              <path d="M 676 332 Q 696 316 713 305 Q 748 318 776 340" stroke="#fef08a" strokeWidth={isCableActive("dist") || isCableActive("house") ? "2.6" : "1.3"} className="flow-wire-pulse fast" opacity={isCableActive("dist") || isCableActive("house") ? "1" : "0.38"} />
+              <path d="M 776 340 L 801 376 M 801 356 L 863 378 M 776 340 L 795 438 M 826 416 L 863 444 L 916 446" stroke="#fbbf24" strokeWidth={isCableActive("house") ? "2.4" : "1.3"} opacity={isCableActive("house") ? "0.85" : "0.32"} />
+              <path d="M 776 340 L 801 376 M 801 356 L 863 378 M 776 340 L 795 438 M 826 416 L 863 444 L 916 446" stroke="#fefce8" strokeWidth={isCableActive("house") ? "1.9" : "0.9"} className="flow-wire-pulse" opacity={isCableActive("house") ? "0.95" : "0.25"} />
+            </g>
+
+            <g className="flow-house-lights">
+              <circle cx="801" cy="376" r="24" fill="url(#flowRoomGlow)" className="flow-room-pulse" />
+              <circle cx="863" cy="378" r="24" fill="url(#flowRoomGlow)" className="flow-room-pulse d2" />
+              <circle cx="795" cy="438" r="28" fill="url(#flowRoomGlow)" className="flow-room-pulse d1" />
+              <circle cx="863" cy="444" r="24" fill="url(#flowRoomGlow)" className="flow-room-pulse" />
+              <circle cx="916" cy="446" r="14" fill="url(#flowEvGlow)" className="flow-room-pulse d2" />
+            </g>
+          </svg>
+
+          {MACHINES.map((node) => {
+            const isSelected = node.id === activeNodeId;
+            const isInStage = activeStage.activeNodes.includes(node.id);
+            return (
+              <button
+                key={node.id}
+                type="button"
+                className={`flow-hotspot${isSelected ? " is-active" : ""}${isInStage ? " is-stage-lit" : ""}`}
+                style={{ left: `${node.xPct}%`, top: `${node.yPct}%`, "--hs-color": node.color }}
+                aria-pressed={isSelected}
+                aria-label={`Inspect ${node.name}: ${node.nickname}`}
+                onClick={() => handleNodeSelectById(node.id)}
+              >
+                <span className="flow-hotspot-dot">{node.num}</span>
+                <span className="flow-hotspot-label">{node.shortName}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
-      <div className="flow3d-caption">
-        <div>
-          <strong style={{ color: "var(--text-primary)" }}>{activeStage.label}:</strong>{" "}
-          {activeStage.summary}
+      {/* Connection Path Strip */}
+      <div className="flow-path-strip" aria-label="Electricity flow connection path">
+        {JOURNEY_STEPS.map((step, i) => (
+          <React.Fragment key={step}>
+            <span className="flow-path-pill">{step}</span>
+            {i < JOURNEY_STEPS.length - 1 ? (
+              <span className="flow-path-arrow" aria-hidden="true">
+                →
+              </span>
+            ) : null}
+          </React.Fragment>
+        ))}
+      </div>
+
+      {/* Layman-Friendly Step-by-Step Machine & Build Explanation Panel */}
+      <div className="flow-explain-grid">
+        <div className="flow-explain-left">
+          <div className="flow-explain-head-row">
+            <div className="flow-explain-head">
+              <span
+                className="flow-explain-num"
+                style={{ background: activeNode.color }}
+                aria-hidden="true"
+              >
+                {activeNode.num}
+              </span>
+              <div>
+                <strong className="flow-explain-title">{activeNode.name}</strong>
+                <span className="flow-explain-role">“{activeNode.nickname}”</span>
+              </div>
+            </div>
+
+            <div className="flow-step-nav" aria-label="Step through machines">
+              <button type="button" className="btn flow-step-btn" onClick={() => stepNode(-1)}>
+                ← Prev
+              </button>
+              <span className="flow-step-count num">
+                {activeNode.num} / {MACHINES.length}
+              </span>
+              <button type="button" className="btn flow-step-btn" onClick={() => stepNode(1)}>
+                Next →
+              </button>
+            </div>
+          </div>
+
+          <h4 className="flow-subhead">In plain English (how it works)</h4>
+          <p className="flow-explain-body">{activeNode.laymanExplanation}</p>
+
+          <h4 className="flow-subhead">How this machine is built</h4>
+          <ul className="flow-built-list">
+            {activeNode.builtFrom.map((part) => (
+              <li key={part}>{part}</li>
+            ))}
+          </ul>
+
+          <div className="flow-conn-row">
+            <span className="flow-conn-pill">
+              <strong>Receives from:</strong> {activeNode.connectsFrom}
+            </span>
+            <span className="flow-conn-pill is-out">
+              <strong>Sends to:</strong> {activeNode.connectsTo}
+            </span>
+          </div>
+
+          <p className="flow-explain-stage-note">
+            <strong style={{ color: "var(--text-primary)" }}>{activeStage.label}:</strong>{" "}
+            {activeStage.summary}
+          </p>
         </div>
-        {onNavigate ? (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => onNavigate(activeStage.viewId)}
-          >
-            {activeStage.cta} →
-          </button>
-        ) : null}
+
+        <div className="flow-explain-right">
+          <div className="flow-live-badge">
+            <span className="ov-kpi-label">{readout.label}</span>
+            <strong className="num">{readout.value}</strong>
+            <span>{readout.note}</span>
+          </div>
+          {onNavigate ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onNavigate(activeStage.viewId)}
+            >
+              {activeStage.cta} →
+            </button>
+          ) : null}
+        </div>
       </div>
     </div>
   );

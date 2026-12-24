@@ -219,14 +219,16 @@ export default function AboutEmberView({ onNavigate }) {
         <div className="chart-header">
           <div>
             <h3 className="card-title">
-              How electricity &amp; Ember&apos;s open data flow (Interactive 3D)
+              Interactive 5D Electricity World — from wind &amp; sun to home lights
             </h3>
             <p className="card-subtitle" style={{ marginBottom: 0 }}>
-              Drag horizontally to rotate the 3D scene, pause/resume animation, or click any of the
-              5 stages below to see how physical power flow maps to Ember&apos;s 17 source labels.
+              Orbit 360°, zoom right up to textured real-world machines, slide{" "}
+              <strong>Time of day</strong> from Dawn to Night, adjust{" "}
+              <strong>Wind speed</strong>, and click any machine to see how it is built and
+              connected in plain English.
             </p>
           </div>
-          <span className="badge badge-info">Three.js · Lazy-loaded</span>
+          <span className="badge badge-info">Interactive 5D Digital Twin · Free Navigation</span>
         </div>
 
         <Suspense fallback={<LoadingState message="Loading interactive 3D electricity flow…" />}>
