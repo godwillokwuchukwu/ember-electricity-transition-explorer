@@ -21,6 +21,7 @@ from app.schemas import (
     AskDataResponse,
     AskPreset,
     CapacityResponse,
+    DatabaseStatusResponse,
     DataQualityResponse,
     ErrorResponse,
     FiltersResponse,
@@ -75,6 +76,26 @@ def health_check(repo: RepoDep) -> HealthResponse:
     return get_health(repo)
 
 
+@router.get("/database/status", response_model=DatabaseStatusResponse, tags=["system"])
+def database_status(repo: RepoDep) -> DatabaseStatusResponse:
+    """Return live persistent SQLite database metrics and recently saved progress."""
+    db = repo.get_database()
+    if db is None:
+        df = repo.get_dataframe()
+        return DatabaseStatusResponse(
+            engine="memory",
+            db_file="none",
+            db_exists=False,
+            db_size_bytes=0,
+            electricity_records_count=int(len(df)),
+            dataset_sha256=repo.get_provenance().sha256,
+            saved_forecast_runs=0,
+            saved_ask_queries=0,
+            saved_sync_events=0,
+        )
+    return DatabaseStatusResponse(**db.get_status_summary(limit=10))
+
+
 @router.get("/sync/status", response_model=SyncStatus, tags=["system"])
 def sync_status(repo: RepoDep, request: Request) -> SyncStatus:
     """Return live Ember Data API synchronization status (never exposes API keys)."""
@@ -108,11 +129,15 @@ async def sync_refresh(
     df = repo.get_dataframe()
     year_min = int(df["year"].min()) if len(df) else None
     year_max = int(df["year"].max()) if len(df) else None
-    return build_sync_status_response(
+    final_status = build_sync_status_response(
         base_settings,
         local_year_min=year_min,
         local_year_max=year_max,
     )
+    db = repo.get_database()
+    if db is not None:
+        db.save_sync_event(final_status.model_dump(mode="json"))
+    return final_status
 
 
 @router.get("/metadata", response_model=MetadataResponse, tags=["metadata"])
@@ -323,8 +348,16 @@ def forecast(
     repo: RepoDep,
     settings: SettingsDep,
 ) -> ForecastResponse:
-    """Run chronological rolling-origin backtesting and exploratory trend projection."""
-    return run_forecast_pipeline(repo, settings, payload)
+    """Run chronological rolling-origin backtesting and persist the run to SQLite."""
+    response = run_forecast_pipeline(repo, settings, payload)
+    db = repo.get_database()
+    if db is not None and (not response.cache_hit or db.count_forecast_runs() == 0):
+        db.save_forecast_run(
+            payload.model_dump(mode="json"),
+            response.model_dump(mode="json"),
+            repo.get_provenance().sha256,
+        )
+    return response
 
 
 @router.get("/ask-data/presets", response_model=list[AskPreset], tags=["ask-data"])
@@ -339,5 +372,13 @@ def ask_data(
     repo: RepoDep,
     settings: SettingsDep,
 ) -> AskDataResponse:
-    """Answer a whitelisted deterministic data question or refuse honestly."""
-    return answer_question(repo, settings, payload)
+    """Answer a whitelisted deterministic data question and save query history to SQLite."""
+    response = answer_question(repo, settings, payload)
+    db = repo.get_database()
+    if db is not None:
+        db.save_ask_run(
+            payload.model_dump(mode="json"),
+            response.model_dump(mode="json"),
+            repo.get_provenance().sha256,
+        )
+    return response

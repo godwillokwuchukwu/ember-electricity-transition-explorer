@@ -6,6 +6,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 vi.mock("../src/api/client", () => ({
   fetchOverview: vi.fn(),
   fetchCapacity: vi.fn(),
+  fetchMetadata: vi.fn(),
+  fetchDatabaseStatus: vi.fn(),
   fetchDataQuality: vi.fn(),
   fetchIssueDetail: vi.fn(),
   fetchSyncStatus: vi.fn(),
@@ -29,9 +31,34 @@ beforeEach(() => {
       { source: "Wind", generation_twh: 2702.786, capacity_gw: 1291.23 },
     ],
   });
+  api.fetchMetadata.mockResolvedValue({
+    year_range: { min: 1985, max: 2025 },
+    area_counts: { total: 224, countries: 209, regions: 15 },
+    provisional_year: 2025,
+    latest_reported_year: 2024,
+  });
+  api.fetchDatabaseStatus.mockResolvedValue({
+    engine: "sqlite",
+    db_file: "ember_electricity.db",
+    db_exists: true,
+    db_size_bytes: 28000000,
+    electricity_records_count: 104169,
+    saved_forecast_runs: 2,
+    saved_ask_queries: 3,
+    saved_sync_events: 1,
+    recent_forecasts: [],
+    recent_asks: [],
+    recent_syncs: [],
+  });
   api.fetchDataQuality.mockResolvedValue({
     validation: {
-      coverage: { row_count: 104169, area_count: 224 },
+      coverage: {
+        row_count: 104169,
+        area_count: 224,
+        country_count: 209,
+        year_min: 1985,
+        year_max: 2025,
+      },
       issues_register: Array.from({ length: 20 }, (_, i) => ({ number: i + 1 })),
     },
   });
@@ -117,6 +144,7 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
   it("HomeView renders clean full-viewport hero with 4 live bento cards and developer credit", async () => {
     const user = userEvent.setup();
     api.fetchOverview.mockResolvedValue({
+      year: 2025,
       kpis: {
         total_generation_twh: 31984.5,
         total_generation_yoy_twh: 863.8,
@@ -140,9 +168,7 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
     const onNavigate = vi.fn();
     render(<HomeView onNavigate={onNavigate} />);
     expect(screen.getByText(/Global Electricity\./i)).toBeInTheDocument();
-    expect(
-      screen.getByRole("img", { name: /Moody twilight mountain horizon/i })
-    ).toHaveAttribute("src", "/images/ember-hero-horizon.jpg");
+    expect(document.querySelector(".hero-light-studio-bg")).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText(/31,985 TWh/i).length).toBeGreaterThanOrEqual(1));
 
     // Removed CTA and bottom button strips + manual pause/slide controls
@@ -191,6 +217,7 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
     vi.useFakeTimers();
     try {
       api.fetchOverview.mockResolvedValue({
+        year: 2025,
         kpis: {
           total_generation_twh: 31984.5,
           total_generation_yoy_twh: 863.8,
@@ -207,6 +234,10 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
       });
 
       render(<HomeView onNavigate={vi.fn()} />);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
       expect(screen.getByText(/Clean Share · World 2025\*/i)).toBeInTheDocument();
       act(() => {
         vi.advanceTimersByTime(5000);
@@ -223,6 +254,7 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
 
   it("AboutEmberView renders Ember mission, editorial illustration, live KPIs, and pillars", async () => {
     api.fetchOverview.mockResolvedValue({
+      year: 2025,
       kpis: {
         total_generation_twh: 31984.5,
         renewables_share_pct: 33.7,
@@ -243,6 +275,7 @@ describe("Home landing page, ChartExplainer & 20-problem diagnostic lab", () => 
       "/images/ember-transition-hero.jpg"
     );
     await waitFor(() => expect(screen.getByText(/31,985 TWh/i)).toBeInTheDocument());
+    expect(screen.getByText(/224 countries and regions/i)).toBeInTheDocument();
     expect(screen.getByText(/Grids, Batteries & Clean Flexibility/i)).toBeInTheDocument();
   });
 

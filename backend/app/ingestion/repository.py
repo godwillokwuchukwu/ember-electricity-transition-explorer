@@ -21,6 +21,7 @@ from app.validation.checks import run_validation
 from app.validation.schemas import ValidationReport
 
 from .api_sync import resolve_active_csv_path
+from .database import EmberDatabase
 from .loader import EmberDataset, ProvenanceInfo, compute_file_provenance, load_ember_csv
 
 
@@ -51,9 +52,13 @@ class EmberRepository(ABC):
     def get_source_dimension(self) -> list[dict[str, Any]]:
         """Return the source dimension table with role and eligibility flags."""
 
+    def get_database(self) -> EmberDatabase | None:
+        """Return the backing persistent SQLite database when configured."""
+        return None
+
 
 class InMemoryEmberRepository(EmberRepository):
-    """In-memory repository backed by optional content-addressed Parquet caching."""
+    """Repository backed by persistent SQLite storage + fast in-memory DataFrame cache."""
 
     def __init__(
         self,
@@ -65,6 +70,7 @@ class InMemoryEmberRepository(EmberRepository):
         self.settings = settings or get_settings()
         self._lock = threading.RLock()
         self._use_cache = use_cache
+        self._db = EmberDatabase(self.settings.resolved_db_path())
         self._effective_settings: Settings = self.settings
         self._using_synced_dataset: bool = False
         self._dataset: EmberDataset | None = None
@@ -99,6 +105,27 @@ class InMemoryEmberRepository(EmberRepository):
         probe_prov = compute_file_provenance(csv_path, self.settings.ember_download_date)
         paths = self._cache_paths(probe_prov.sha256)
 
+        # Primary persistent path: load curated records & metadata directly from SQLite
+        if use_cache and not force_rebuild and self._db.has_matching_dataset(probe_prov.sha256):
+            dataset, report, meta = self._db.load_dataset()
+            df = dataset.df
+            countries_df = df.loc[df["area_type"] == COUNTRY_AREA_TYPE].copy()
+            regions_df = df.loc[df["area_type"] == REGION_AREA_TYPE].copy()
+            eff_settings = self.settings.model_copy(
+                update={
+                    "provisional_year": int(meta["effective_provisional_year"]),
+                    "latest_reported_year": int(meta["effective_latest_reported_year"]),
+                }
+            )
+            with self._lock:
+                self._dataset = dataset
+                self._countries_df = countries_df
+                self._regions_df = regions_df
+                self._report = report
+                self._effective_settings = eff_settings
+                self._using_synced_dataset = using_synced
+            return
+
         cache_ready = all(p.exists() for p in paths.values())
         if use_cache and not force_rebuild and cache_ready:
             df = pd.read_parquet(paths["curated"])
@@ -127,6 +154,13 @@ class InMemoryEmberRepository(EmberRepository):
                 capacity_fp_noise_count=int(meta["capacity_fp_noise_count"]),
                 duplicate_key_rows=dup_rows,
             )
+            self._db.save_dataset(
+                dataset,
+                report,
+                eff_settings,
+                active_csv_name=csv_path.name,
+                using_synced_dataset=using_synced,
+            )
             with self._lock:
                 self._dataset = dataset
                 self._countries_df = countries_df
@@ -146,6 +180,15 @@ class InMemoryEmberRepository(EmberRepository):
         countries_df = dataset.df.loc[dataset.df["area_type"] == COUNTRY_AREA_TYPE].copy()
         regions_df = dataset.df.loc[dataset.df["area_type"] == REGION_AREA_TYPE].copy()
         report = run_validation(dataset, eff_settings)
+
+        # Persist curated records & metadata into SQLite immediately
+        self._db.save_dataset(
+            dataset,
+            report,
+            eff_settings,
+            active_csv_name=csv_path.name,
+            using_synced_dataset=using_synced,
+        )
 
         with self._lock:
             self._dataset = dataset
@@ -179,8 +222,17 @@ class InMemoryEmberRepository(EmberRepository):
             )
 
     def reload(self, *, force_rebuild: bool = False) -> None:
-        """Hot-reload the active CSV (baseline or newly synced overlay) into memory."""
+        """Hot-reload the active CSV (baseline or newly synced overlay) and clear caches."""
+        from app.forecasting import clear_forecast_cache
+        from app.services import clear_all_service_caches
+
         self._load(use_cache=self._use_cache, force_rebuild=force_rebuild)
+        clear_forecast_cache()
+        clear_all_service_caches()
+
+    def get_database(self) -> EmberDatabase:
+        """Return the persistent SQLite database instance backing this repository."""
+        return self._db
 
     def get_effective_settings(self) -> Settings:
         """Return settings adjusted dynamically for the latest year present in the loaded data."""

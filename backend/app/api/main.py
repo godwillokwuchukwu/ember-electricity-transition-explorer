@@ -54,6 +54,9 @@ async def _auto_sync_loop(app: FastAPI, cfg: Settings) -> None:
                 status = await asyncio.to_thread(sync_with_ember_api, cfg)
                 if status.status == "synced" and hasattr(app.state.repository, "reload"):
                     await asyncio.to_thread(app.state.repository.reload)
+                db = getattr(app.state.repository, "get_database", lambda: None)()
+                if db is not None:
+                    await asyncio.to_thread(db.save_sync_event, status.model_dump(mode="json"))
         except asyncio.CancelledError:
             raise
         except Exception:

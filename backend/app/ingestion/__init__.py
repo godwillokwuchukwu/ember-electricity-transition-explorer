@@ -9,6 +9,7 @@ from .api_sync import (
     sanitize_error,
     sync_with_ember_api,
 )
+from .database import EmberDatabase
 from .exceptions import (
     IngestionError,
     MalformedBooleanError,
@@ -22,6 +23,7 @@ from .repository import EmberRepository, InMemoryEmberRepository
 
 __all__ = [
     "EmberApiClient",
+    "EmberDatabase",
     "EmberDataset",
     "EmberRepository",
     "InMemoryEmberRepository",

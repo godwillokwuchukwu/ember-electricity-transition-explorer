@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Area,
   CartesianGrid,
@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { postForecast } from "../api/client";
+import { fetchDatabaseStatus, postForecast } from "../api/client";
 import { formatNumber, formatPct, formatSigned, FUEL_ORDER } from "../api/formatters";
 import AccessibleDataTable from "../components/AccessibleDataTable";
 import AreaSelect from "../components/AreaSelect";
@@ -47,6 +47,30 @@ export default function ForecastLabView({ filters }) {
       submitted.include_provisional_2025,
     ]
   );
+  const dbQuery = useApiQuery((signal) => fetchDatabaseStatus(signal), []);
+  const savedForecasts = dbQuery.data?.recent_forecasts || [];
+
+  useEffect(() => {
+    if (data) {
+      dbQuery.refetch();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  const restoreSavedRun = (run) => {
+    setArea(run.area);
+    setTarget(run.target);
+    if (run.fuel) setFuel(run.fuel);
+    setHorizon(run.horizon);
+    setIncludeProv(Boolean(run.include_provisional_2025));
+    setSubmitted({
+      area: run.area,
+      target: run.target,
+      fuel: run.target === "fuel_generation" ? run.fuel : null,
+      horizon: Number(run.horizon),
+      include_provisional_2025: Boolean(run.include_provisional_2025),
+    });
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -532,6 +556,34 @@ export default function ForecastLabView({ filters }) {
               </table>
             </div>
           </div>
+
+          {savedForecasts.length > 0 ? (
+            <div className="card stack-gap">
+              <div className="chart-header">
+                <div>
+                  <h3 className="card-title">Saved Forecast Progress (SQLite)</h3>
+                  <p className="card-subtitle" style={{ marginBottom: 0 }}>
+                    {dbQuery.data?.saved_forecast_runs ?? savedForecasts.length} run(s) persisted in{" "}
+                    <code>{dbQuery.data?.db_file}</code>. Click any saved run to restore it.
+                  </p>
+                </div>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                {savedForecasts.slice(0, 6).map((run) => (
+                  <button
+                    key={run.id}
+                    type="button"
+                    className="btn"
+                    onClick={() => restoreSavedRun(run)}
+                  >
+                    <strong>{run.area}</strong> ·{" "}
+                    {run.target === "fuel_generation" ? run.fuel : run.target.replace("_", " ")} ·{" "}
+                    {run.horizon}y · {run.selected_model || "No model"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {data.status === "forecast_ready" && data.forecast.length > 0 ? (
             <div className="card stack-gap">

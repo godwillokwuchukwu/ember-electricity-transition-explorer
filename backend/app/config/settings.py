@@ -37,6 +37,7 @@ class Settings(BaseModel):
     ember_download_date: str = "2026-12-21"
     cache_dir: Path
     report_dir: Path
+    db_path: Path | None = None
     live_sync_dir: Path = Field(default_factory=lambda: get_repo_root() / "data" / "live_sync")
     ember_api_key: str | None = Field(default=None, repr=False)
     ember_api_base_url: str = "https://api.ember-energy.org/v1"
@@ -61,6 +62,12 @@ class Settings(BaseModel):
     gen_share_recon_tolerance_pp: float = 0.15
     em_share_recon_tolerance_pp: float = 0.5
 
+    def resolved_db_path(self) -> Path:
+        """Return explicit DB path or isolate SQLite beside cache_dir (safe for tests)."""
+        if self.db_path is not None:
+            return self.db_path
+        return self.cache_dir.parent / "ember_electricity.db"
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
@@ -73,6 +80,7 @@ def get_settings() -> Settings:
     csv_raw = os.getenv("EMBER_CSV_PATH", "./data/release_generation_yearly_global.csv")
     cache_raw = os.getenv("EMBER_CACHE_DIR", "./data/cache")
     report_raw = os.getenv("EMBER_REPORT_DIR", "./data/reports")
+    db_raw = os.getenv("EMBER_DB_PATH", "").strip()
     live_sync_raw = os.getenv("EMBER_LIVE_SYNC_DIR", "./data/live_sync")
     cors_raw = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     api_key_raw = os.getenv("EMBER_API_KEY", "").strip()
@@ -83,6 +91,7 @@ def get_settings() -> Settings:
         ember_download_date=os.getenv("EMBER_DOWNLOAD_DATE", "2026-12-21"),
         cache_dir=_resolve_path(cache_raw, repo_root),
         report_dir=_resolve_path(report_raw, repo_root),
+        db_path=_resolve_path(db_raw, repo_root) if db_raw else None,
         live_sync_dir=_resolve_path(live_sync_raw, repo_root),
         ember_api_key=api_key_raw or None,
         ember_api_base_url=api_base_raw.rstrip("/"),

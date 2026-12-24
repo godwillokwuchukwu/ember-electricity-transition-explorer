@@ -26,6 +26,7 @@ from .forecast import (
 )
 from .metadata import (
     AreaOption,
+    DatabaseStatusResponse,
     FiltersResponse,
     HealthResponse,
     KpiRowMappingItem,
@@ -42,6 +43,7 @@ __all__ = [
     "CapacityResponse",
     "CoverageInfo",
     "DataQualityResponse",
+    "DatabaseStatusResponse",
     "ErrorResponse",
     "FiltersResponse",
     "FixedPanelComparison",

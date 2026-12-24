@@ -16,6 +16,27 @@ class HealthResponse(BaseModel):
     year_min: int
     year_max: int
     sha256_short: str
+    database_backend: str = "sqlite"
+    database_persisted: bool = True
+
+
+class DatabaseStatusResponse(BaseModel):
+    """Live persistent SQLite database summary and recent saved activity."""
+
+    engine: str = "sqlite"
+    db_file: str
+    db_exists: bool
+    db_size_bytes: int
+    electricity_records_count: int
+    dataset_sha256: str | None = None
+    active_csv_name: str | None = None
+    updated_utc: str | None = None
+    saved_forecast_runs: int
+    saved_ask_queries: int
+    saved_sync_events: int
+    recent_forecasts: list[dict[str, Any]] = Field(default_factory=list)
+    recent_asks: list[dict[str, Any]] = Field(default_factory=list)
+    recent_syncs: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class KpiRowMappingItem(BaseModel):

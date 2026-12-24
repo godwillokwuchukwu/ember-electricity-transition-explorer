@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from "react";
-import { fetchOverview } from "../api/client";
+import { fetchMetadata, fetchOverview } from "../api/client";
 import { formatNumber, formatPct } from "../api/formatters";
 import ChartExplainer from "../components/ChartExplainer";
 import { LoadingState } from "../components/StateBlocks";
@@ -78,14 +78,16 @@ export default function AboutEmberView({ onNavigate }) {
     (signal) => fetchOverview({ area: "World", fixed_panel: true }, signal),
     []
   );
+  const metaQuery = useApiQuery((signal) => fetchMetadata(signal), []);
 
   const w = worldQuery.data;
   const k = w?.kpis;
-  const countryCount = w?.fixed_panel_summary?.country_count ?? 95;
-  const latestYear = w?.year ?? 2025;
-  const yearMin = w?.coverage?.year_min ?? 1985;
-  const totalAreas = w?.coverage?.area_count ?? 224;
-  const totalCountries = w?.coverage?.country_count ?? 209;
+  const meta = metaQuery.data;
+  const countryCount = w?.fixed_panel_summary?.country_count ?? null;
+  const latestYear = w?.year ?? meta?.provisional_year ?? null;
+  const yearMin = meta?.year_range?.min ?? w?.coverage?.year_min ?? null;
+  const totalAreas = meta?.area_counts?.total ?? null;
+  const totalCountries = meta?.area_counts?.countries ?? null;
 
   return (
     <section aria-labelledby="about-heading">
@@ -112,10 +114,13 @@ export default function AboutEmberView({ onNavigate }) {
             <h3 className="card-title">Open electricity data &amp; mission</h3>
             <p style={{ fontSize: "0.92rem", color: "var(--text-secondary)", marginTop: "6px" }}>
               Every figure in this explorer comes directly from Ember&apos;s Yearly Electricity Data
-              release ({yearMin}–{latestYear}, {totalAreas} countries and regions). Rather than hiding
-              reporting gaps or rounding quirks, this workspace exposes source roles, fixed-panel
-              coverage counts, provisional-year flags, and modelled emission assumptions side by
-              side.
+              release (
+              {yearMin !== null && latestYear !== null ? `${yearMin}–${latestYear}` : "loading"},
+              {" "}
+              {totalAreas !== null ? `${totalAreas} countries and regions` : "all reported geographies"}
+              ). Rather than hiding reporting gaps or rounding quirks, this workspace exposes source
+              roles, fixed-panel coverage counts, provisional-year flags, and modelled emission
+              assumptions side by side.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "14px" }}>
               <a
@@ -208,8 +213,14 @@ export default function AboutEmberView({ onNavigate }) {
             </strong>
           </div>
           <div className="home-stat">
-            <span className="kpi-label">*{latestYear} coverage</span>
-            <strong className="num">{countryCount} of {totalCountries} countries (provisional)</strong>
+            <span className="kpi-label">
+              *{latestYear !== null ? latestYear : "latest"} coverage
+            </span>
+            <strong className="num">
+              {countryCount !== null && totalCountries !== null
+                ? `${countryCount} of ${totalCountries} countries (provisional)`
+                : "—"}
+            </strong>
           </div>
         </div>
       ) : null}

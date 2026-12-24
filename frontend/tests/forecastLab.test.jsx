@@ -11,6 +11,7 @@ vi.mock("../src/api/client", () => ({
       this.allowedValues = allowedValues;
     }
   },
+  fetchDatabaseStatus: vi.fn(),
   postForecast: vi.fn(),
 }));
 
@@ -25,6 +26,19 @@ const FILTERS = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.fetchDatabaseStatus.mockResolvedValue({
+    engine: "sqlite",
+    db_file: "ember_electricity.db",
+    db_exists: true,
+    db_size_bytes: 28000000,
+    electricity_records_count: 104169,
+    saved_forecast_runs: 1,
+    saved_ask_queries: 0,
+    saved_sync_events: 0,
+    recent_forecasts: [],
+    recent_asks: [],
+    recent_syncs: [],
+  });
 });
 
 describe("ForecastLabView", () => {

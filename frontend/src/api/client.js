@@ -119,6 +119,47 @@ export function fetchHealth(signal) {
   return requestJson("/api/health", {}, ["status", "dataset_loaded", "row_count"], signal);
 }
 
+export async function fetchDatabaseStatus(signal) {
+  const url = `${API_BASE}/api/database/status`;
+  let response;
+  try {
+    response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal,
+    });
+  } catch (err) {
+    if (err?.name === "AbortError") throw err;
+    throw new ApiClientError({
+      status: 0,
+      errorCode: "network_error",
+      message: "Unable to reach the backend API. Ensure the FastAPI server is running.",
+    });
+  }
+
+  let body = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+
+  if (!response.ok) {
+    throw new ApiClientError({
+      status: response.status,
+      errorCode: body?.error_code || `http_${response.status}`,
+      message: body?.message || `API returned HTTP ${response.status}`,
+      allowedValues: body?.allowed_values || null,
+    });
+  }
+
+  return assertShape(
+    body,
+    ["engine", "db_file", "electricity_records_count", "saved_forecast_runs", "saved_ask_queries"],
+    "/api/database/status"
+  );
+}
+
 export function fetchSyncStatus(signal) {
   return requestJson(
     "/api/sync/status",

@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import {
+  fetchDatabaseStatus,
   fetchDataQuality,
   fetchIssueDetail,
   fetchSyncStatus,
@@ -246,8 +247,10 @@ export default function DataQualityView({ onDataSynced } = {}) {
 
   const { data, loading, error, refetch } = useApiQuery((signal) => fetchDataQuality(signal), []);
   const syncQuery = useApiQuery((signal) => fetchSyncStatus(signal), []);
+  const dbQuery = useApiQuery((signal) => fetchDatabaseStatus(signal), []);
 
   const syncInfo = syncOverride || syncQuery.data;
+  const dbInfo = dbQuery.data;
 
   useEffect(() => {
     const covYearMax = data?.validation?.coverage?.year_max;
@@ -265,6 +268,7 @@ export default function DataQualityView({ onDataSynced } = {}) {
       setSyncOverride(updated);
       refetch();
       syncQuery.refetch();
+      dbQuery.refetch();
       if (updated.status === "synced") {
         onDataSynced?.();
       }
@@ -407,6 +411,47 @@ export default function DataQualityView({ onDataSynced } = {}) {
           </div>
         ) : null}
       </div>
+
+      {/* Persistent SQLite Database & Saved Progress */}
+      {dbInfo ? (
+        <div className="card" style={{ marginBottom: "18px" }}>
+          <div className="chart-header">
+            <div>
+              <h3 className="card-title" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                Persistent Database &amp; Saved Progress
+                <span className={`badge ${dbInfo.db_exists ? "badge-ok" : "badge-info"}`}>
+                  {dbInfo.engine.toUpperCase()}
+                </span>
+              </h3>
+              <p className="card-subtitle" style={{ marginBottom: 0 }}>
+                All electricity records, forecast runs, Ask-the-Data queries, and Ember API sync
+                events are persisted locally in <code>{dbInfo.db_file}</code>.
+              </p>
+            </div>
+          </div>
+          <div className="diag-grid">
+            <div className="diag-box">
+              <h4>Electricity records stored</h4>
+              <p className="num">{formatNumber(dbInfo.electricity_records_count, 0)} rows</p>
+            </div>
+            <div className="diag-box">
+              <h4>Database file size</h4>
+              <p className="num">{formatBytes(dbInfo.db_size_bytes)}</p>
+            </div>
+            <div className="diag-box">
+              <h4>Saved forecast runs</h4>
+              <p className="num">{formatNumber(dbInfo.saved_forecast_runs, 0)}</p>
+            </div>
+            <div className="diag-box">
+              <h4>Saved Ask queries &amp; syncs</h4>
+              <p className="num">
+                {formatNumber(dbInfo.saved_ask_queries, 0)} asks ·{" "}
+                {formatNumber(dbInfo.saved_sync_events, 0)} syncs
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Provenance & counts */}
       <div className="two-col-grid" style={{ marginBottom: "18px" }}>
@@ -795,7 +840,8 @@ export default function DataQualityView({ onDataSynced } = {}) {
         </p>
         <p className="issue-desc">
           <strong>AI-use statement:</strong> AI coding tools assisted in writing pipeline, API, UI,
-          and test code. Every number and rule was verified via automated checks: all 104,169 rows
+          and test code. Every number and rule was verified via automated checks: all{" "}
+          {formatNumber(cov.row_count, 0)} rows
           reconciled against Ember&apos;s totals and published YoY values, known-answer tests,
           synthetic edge-case tests (double counting, series breaks, tiny systems, random-walk
           forecast gating, and free-text refusals), Ruff linting, Vitest UI tests, headless Chrome

@@ -18,35 +18,36 @@ function detectWebGL() {
 
 function getEmberReadout(key, overview) {
   const k = overview?.kpis;
-  const yr = overview?.year ?? 2025;
+  const yr = overview?.year;
+  const yrSuffix = yr ? ` (${yr}*)` : "";
   switch (key) {
     case "wind":
       return {
-        label: `World Wind Share (${yr}*)`,
+        label: `World Wind Share${yrSuffix}`,
         value: k ? formatPct(k.wind_share_pct, 1) : "—",
         note: "Mutually exclusive fuel row in Ember's 9-fuel mix.",
       };
     case "solar":
       return {
-        label: `World Solar Share (${yr}*)`,
+        label: `World Solar Share${yrSuffix}`,
         value: k ? formatPct(k.solar_share_pct, 1) : "—",
         note: "Fastest-growing electricity source globally (DC/AC capacity caveats apply).",
       };
     case "clean":
       return {
-        label: `World Clean Share (${yr}*)`,
+        label: `World Clean Share${yrSuffix}`,
         value: k ? formatPct(k.clean_share_pct, 1) : "—",
         note: "Clean = Renewables + Nuclear (includes Bioenergy).",
       };
     case "renewables":
       return {
-        label: `World Renewables Share (${yr}*)`,
+        label: `World Renewables Share${yrSuffix}`,
         value: k ? formatPct(k.renewables_share_pct, 1) : "—",
         note: "Hydro, Wind, Solar, Bioenergy, and Other renewables combined.",
       };
     case "intensity":
       return {
-        label: `Lifecycle Intensity (${yr}*)`,
+        label: `Lifecycle Intensity${yrSuffix}`,
         value: k ? `${formatNumber(k.emissions_intensity_gco2e_per_kwh, 0)} gCO₂e/kWh` : "—",
         note: "Modelled lifecycle emissions divided by total generation (never stack sensors).",
       };
@@ -54,7 +55,7 @@ function getEmberReadout(key, overview) {
     case "total":
     default:
       return {
-        label: `World Total Generation (${yr}*)`,
+        label: `World Total Generation${yrSuffix}`,
         value: k ? `${formatNumber(k.total_generation_twh, 0)} TWh` : "—",
         note: "Aggregates the 9 mutually exclusive fuel rows (never subtotals).",
       };

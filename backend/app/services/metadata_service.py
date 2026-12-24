@@ -93,9 +93,10 @@ KPI_ROW_MAPPING: tuple[KpiRowMappingItem, ...] = (
 
 
 def get_health(repo: EmberRepository) -> HealthResponse:
-    """Return service liveness and loaded-dataset fingerprint."""
+    """Return service liveness, loaded-dataset fingerprint, and SQLite persistence state."""
     df = repo.get_dataframe()
     prov = repo.get_provenance()
+    db = repo.get_database()
     return HealthResponse(
         status="ok",
         dataset_loaded=True,
@@ -103,6 +104,8 @@ def get_health(repo: EmberRepository) -> HealthResponse:
         year_min=int(df["year"].min()),
         year_max=int(df["year"].max()),
         sha256_short=prov.sha256[:12],
+        database_backend="sqlite" if db is not None else "memory",
+        database_persisted=bool(db is not None and db.db_path.exists()),
     )
 
 

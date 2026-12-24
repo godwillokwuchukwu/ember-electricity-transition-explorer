@@ -119,53 +119,69 @@ export default function HomeView({ onNavigate }) {
 
   const w = worldQuery.data;
   const k = w?.kpis;
-  const countryCount = w?.fixed_panel_summary?.country_count ?? 95;
+  const countryCount = w?.fixed_panel_summary?.country_count ?? null;
   const solarSnap = capQuery.data?.snapshot_by_fuel?.find((r) => r.source === "Solar");
   const windSnap = capQuery.data?.snapshot_by_fuel?.find((r) => r.source === "Wind");
   const dqCov = dqQuery.data?.validation?.coverage;
-  const issueCount = dqQuery.data?.validation?.issues_register?.length;
-  const latestYear = w?.year ?? dqCov?.year_max ?? 2025;
-  const yearMin = dqCov?.year_min ?? 1985;
-  const totalCountries = dqCov?.country_count ?? 209;
-  const totalAreas = dqCov?.area_count ?? 224;
-  const totalRows = dqCov?.row_count ?? 104169;
+  const issueCount = dqQuery.data?.validation?.issues_register?.length ?? null;
+  const latestYear = w?.year ?? dqCov?.year_max ?? null;
+  const yearMin = dqCov?.year_min ?? null;
+  const totalCountries = dqCov?.country_count ?? null;
+  const totalAreas = dqCov?.area_count ?? null;
+  const totalRows = dqCov?.row_count ?? null;
 
   const hudSlides = useMemo(() => {
-    const cleanShare = k?.clean_share_pct ?? 42.1;
+    const cleanShare = typeof k?.clean_share_pct === "number" ? k.clean_share_pct : null;
     const cleanDelta = k?.clean_share_yoy_pp;
-    const renShare = k?.renewables_share_pct ?? 33.7;
-    const coalShare = k?.coal_share_pct ?? 33.1;
-    const solarShare = k?.solar_share_pct ?? 9.0;
-    const windShare = k?.wind_share_pct ?? 8.5;
-    const intensity = k?.emissions_intensity_gco2e_per_kwh ?? 459;
+    const renShare = typeof k?.renewables_share_pct === "number" ? k.renewables_share_pct : null;
+    const coalShare = typeof k?.coal_share_pct === "number" ? k.coal_share_pct : null;
+    const solarShare = typeof k?.solar_share_pct === "number" ? k.solar_share_pct : null;
+    const windShare = typeof k?.wind_share_pct === "number" ? k.wind_share_pct : null;
+    const wsCombined =
+      solarShare !== null && windShare !== null ? solarShare + windShare : null;
+    const intensity =
+      typeof k?.emissions_intensity_gco2e_per_kwh === "number"
+        ? k.emissions_intensity_gco2e_per_kwh
+        : null;
 
     return [
       {
         num: "01",
-        label: `Clean Share · World ${latestYear}*`,
-        value: formatPct(cleanShare, 1),
-        pct: Math.max(0, Math.min(100, cleanShare)),
+        label: latestYear !== null ? `Clean Share · World ${latestYear}*` : "Clean Share · World",
+        value: cleanShare !== null ? formatPct(cleanShare, 1) : "—",
+        pct: cleanShare !== null ? Math.max(0, Math.min(100, cleanShare)) : 0,
         sub:
           typeof cleanDelta === "number"
             ? `${cleanDelta >= 0 ? "▲ +" : "▼ "}${cleanDelta.toFixed(1)} pp YoY`
-            : `Renewables ${formatPct(renShare, 1)} · Coal ${formatPct(coalShare, 1)}`,
-        detail: `Renewables ${formatPct(renShare, 1)} · Coal ${formatPct(coalShare, 1)}`,
+            : renShare !== null && coalShare !== null
+              ? `Renewables ${formatPct(renShare, 1)} · Coal ${formatPct(coalShare, 1)}`
+              : "Loading live database…",
+        detail:
+          renShare !== null && coalShare !== null
+            ? `Renewables ${formatPct(renShare, 1)} · Coal ${formatPct(coalShare, 1)}`
+            : "Source: Ember SQLite database",
       },
       {
         num: "02",
         label: "Wind & Solar Combined",
-        value: formatPct(solarShare + windShare, 1),
-        pct: Math.max(0, Math.min(100, solarShare + windShare)),
-        sub: `Solar ${formatPct(solarShare, 1)} · Wind ${formatPct(windShare, 1)}`,
+        value: wsCombined !== null ? formatPct(wsCombined, 1) : "—",
+        pct: wsCombined !== null ? Math.max(0, Math.min(100, wsCombined)) : 0,
+        sub:
+          solarShare !== null && windShare !== null
+            ? `Solar ${formatPct(solarShare, 1)} · Wind ${formatPct(windShare, 1)}`
+            : "Loading live database…",
         detail: "Fastest-growing electricity sources",
       },
       {
         num: "03",
         label: "Lifecycle Intensity",
-        value: `${formatNumber(intensity, 0)} g`,
-        pct: Math.max(0, Math.min(100, (intensity / 1000) * 100)),
+        value: intensity !== null ? `${formatNumber(intensity, 0)} g` : "—",
+        pct: intensity !== null ? Math.max(0, Math.min(100, (intensity / 1000) * 100)) : 0,
         sub: "gCO₂e / kWh (modelled)",
-        detail: `Provisional · ${countryCount}/${totalCountries} countries`,
+        detail:
+          countryCount !== null && totalCountries !== null
+            ? `Provisional · ${countryCount}/${totalCountries} countries`
+            : "Source: Ember SQLite database",
       },
     ];
   }, [k, countryCount, latestYear, totalCountries]);
@@ -201,11 +217,13 @@ export default function HomeView({ onNavigate }) {
             </h2>
 
             <p className="hero-cinematic-lead">
-              An independent analytics explorer built on Ember&apos;s Yearly Electricity Data
-              ({yearMin}–{latestYear}, {formatNumber(totalRows, 0)} rows,{" "}
-              {formatNumber(totalAreas, 0)} geographies), pairing transparent charts with{" "}
-              <strong>20 diagnostic checks</strong> and{" "}
-              <strong>20 interactive transition questions</strong>.
+              An independent analytics explorer built on Ember&apos;s Yearly Electricity Data (
+              {yearMin !== null && latestYear !== null ? `${yearMin}–${latestYear}` : "live"},{" "}
+              {totalRows !== null ? `${formatNumber(totalRows, 0)} rows` : "— rows"},{" "}
+              {totalAreas !== null ? `${formatNumber(totalAreas, 0)} geographies` : "— geographies"}
+              ), pairing transparent charts with{" "}
+              <strong>{issueCount !== null ? `${issueCount} diagnostic checks` : "diagnostic checks"}</strong>{" "}
+              and <strong>20 interactive transition questions</strong>.
             </p>
           </div>
 
@@ -271,7 +289,7 @@ export default function HomeView({ onNavigate }) {
                 <strong className="num">
                   {k ? `${formatNumber(k.total_generation_twh, 0)} TWh` : "—"}
                 </strong>
-                <span>Total Generation ({latestYear}*)</span>
+                <span>Total Generation ({latestYear !== null ? `${latestYear}*` : "latest"})</span>
               </div>
               <div className="hero-bento-stat">
                 <strong className="num">
@@ -298,7 +316,7 @@ export default function HomeView({ onNavigate }) {
                 <strong className="num">
                   {solarSnap ? `${formatNumber(solarSnap.generation_twh, 0)} TWh` : "—"}
                 </strong>
-                <span>Total Generation ({latestYear}*)</span>
+                <span>Total Generation ({latestYear !== null ? `${latestYear}*` : "latest"})</span>
               </div>
               <div className="hero-bento-stat">
                 <strong className="num">
@@ -325,7 +343,7 @@ export default function HomeView({ onNavigate }) {
                 <strong className="num">
                   {windSnap ? `${formatNumber(windSnap.generation_twh, 0)} TWh` : "—"}
                 </strong>
-                <span>Total Generation ({latestYear}*)</span>
+                <span>Total Generation ({latestYear !== null ? `${latestYear}*` : "latest"})</span>
               </div>
               <div className="hero-bento-stat">
                 <strong className="num">
@@ -371,7 +389,9 @@ export default function HomeView({ onNavigate }) {
 
         {/* Bottom Attribution Bar */}
         <div className="hero-bottom-bar hero-bottom-bar--minimal">
-          <span className="hero-micro-note">Independent · CC BY 4.0 · *{latestYear} provisional</span>
+          <span className="hero-micro-note">
+            Independent · CC BY 4.0{latestYear !== null ? ` · *${latestYear} provisional` : ""}
+          </span>
           <span className="hero-dev-credit">
             Developed by <strong>Godwill Okwuchukwu Tochukwu</strong>
           </span>
