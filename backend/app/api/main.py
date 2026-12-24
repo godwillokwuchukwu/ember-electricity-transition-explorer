@@ -114,6 +114,16 @@ def create_app(
         )
         return JSONResponse(status_code=422, content=payload.model_dump())
 
+    @app.get("/", tags=["root"])
+    async def root() -> dict[str, str]:
+        return {
+            "service": "Ember Electricity Transition Explorer API",
+            "status": "ok",
+            "docs": "/docs",
+            "health": "/api/health",
+            "frontend_dev_url": "http://localhost:5173",
+        }
+
     app.include_router(router)
     return app
 

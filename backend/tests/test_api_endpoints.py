@@ -18,6 +18,17 @@ def api_client(synthetic_settings: Settings) -> TestClient:
         yield client
 
 
+def test_root_returns_helpful_links(api_client: TestClient) -> None:
+    resp = api_client.get("/")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["service"] == "Ember Electricity Transition Explorer API"
+    assert body["status"] == "ok"
+    assert body["docs"] == "/docs"
+    assert body["health"] == "/api/health"
+    assert body["frontend_dev_url"] == "http://localhost:5173"
+
+
 def test_metadata_health_filters_and_openapi(api_client: TestClient) -> None:
     health = api_client.get("/api/health")
     assert health.status_code == 200
